@@ -1,0 +1,178 @@
+# Hoshino Launcher
+
+一个对标 PCL2 的 Minecraft 启动器：版本安装、启动、模组 / 光影 / 材质包下载。界面是粉、蓝、金三色的「星野色」——粉色取自小鸟游星野的发色，蓝色是夜空，金色是她的光环。
+
+> 非官方启动器，与 Mojang / Microsoft / 小鸟游星野无关。支持微软正版登录，未登录时自动使用离线账户。
+
+![首页](screens/home.png)
+
+| 下载中心 | 实例管理 |
+| --- | --- |
+| ![下载中心](screens/downloads.png) | ![实例管理](screens/instance.png) |
+
+| 设置 | 暗色模式 |
+| --- | --- |
+| ![设置](screens/settings.png) | ![暗色](screens/home-dark.png) |
+
+| 整合包 | 微软登录 |
+| --- | --- |
+| ![整合包](screens/modpacks.png) | ![微软登录](screens/login-modal.png) |
+
+## 当前进度
+
+基础框架和第一条完整链路已经跑通：
+
+- **版本**：Mojang 版本清单 + Fabric / Forge / NeoForge / Quilt 加载器安装，原版与 Fabric / Forge 已在 1.20.1 实测安装并成功启动；natives、资源文件、版本隔离都已处理。
+- **正版登录**：微软设备码登录（`microsoft.com/link` 输入 8 位代码），Xbox Live / XSTS / Minecraft Services 全链路已打通；令牌只存本机 `data/account.json`，启动时自动刷新并作为正版身份进入游戏，退出后回退离线账户。
+- **整合包**：本地导入 `.mrpack` / CurseForge 整合包 zip，自动识别 MC 版本与加载器、创建独立实例、安装内容；导入按钮在「下载中心 → 整合包」。
+- **更新**：设置里填 GitHub 仓库或 HTTPS 清单即可检查、下载并启动新版本安装包；启动时检查可关，失败不打扰。
+- **内容**：Modrinth、CurseForge、MC百科三路搜索；模组依赖会递归安装（如 Iris 自动带上 Sodium）；光影和材质包复用同一套安装管线。
+- **实例**：按版本隔离的 mods / resourcepacks / shaderpacks，可启用、禁用、删除、打开目录。
+- **界面**：首页、游戏版本、下载中心（4 个内容 tab + 版本安装）、实例详情、设置；明暗主题 + 强调色，窗口无边框。
+- **任务**：安装/删除都是后台任务，SSE 推送进度，右下角任务托盘可看日志、可取消。
+- **品牌**：粉底白 Z 光环图标，粉蓝金主题，应用名 Hoshino Launcher。
+
+## 技术栈
+
+| 层 | 技术 |
+| --- | --- |
+| 桌面外壳 | Electron 45（无边框窗口 + preload 桥） |
+| 前端 | Vite 8 + React 19 + TypeScript |
+| 后端 | Node 26 + Express 5 + SSE（任务进度） |
+
+前后端通过 REST + SSE 通信；开发时 Vite 把 `/api` 代理到 `127.0.0.1:54321`，因此也能直接用浏览器预览界面。
+
+## 开发
+
+```bash
+npm install
+npm run dev        # 同时起后端(54321) + Vite(5173) + Electron
+npm run dev:web    # 只起前端，浏览器打开 http://127.0.0.1:5173
+npm run dev:server # 只起后端
+```
+
+构建并启动：
+
+```bash
+npm run build      # 前端 dist/ + 后端 dist-server/
+npm start          # Electron 加载构建产物
+```
+
+打包便携版（Windows x64）：
+
+```bash
+npm run package
+# 单文件自解压版：release/HoshinoLauncher-0.2.0-portable.exe（约 112 MB，未签名）
+
+npx electron-builder --win zip --x64
+# 解压版：release/Hoshino Launcher-0.2.0-win.zip（约 162 MB）
+```
+
+**推荐用 ZIP 版**：解压到任意目录，双击 `Hoshino Launcher.exe` 即可，不写临时目录、不会被 NSIS 的 `%TEMP%` 权限问题卡住。单文件便携版会先把约 400 MB 释放到 `%TEMP%`，如果 Temp 里有别的安装器留下的、当前用户无写权限的 `ns*.tmp` 目录，会报 `Error writing temporary file`；删掉那个目录（需要管理员）或直接用 ZIP 版。
+
+首次启动会在用户数据目录建 `data/`（`%APPDATA%\Hoshino Launcher\data`），换 exe 或解压目录不会丢存档。打包使用的是 Electron 45 的已安装版本，不需要额外运行时。
+
+数据默认放在 `data/`（可用 `HOSHINO_DATA_DIR` 覆盖）：
+
+```
+data/
+  minecraft/versions/<版本名>/     # 每个版本独立目录（mods/resourcepacks/shaderpacks）
+  minecraft/libraries/ assets/      # 共享依赖与资源
+  java/                             # 启动器托管的 Java
+  logs/                             # 游戏日志
+  account.json                      # 微软账号令牌（仅本机，勿分享）
+  updates/                          # 下载的启动器更新包
+  settings.json
+```
+
+## 视觉
+
+| 元素 | 值 |
+| --- | --- |
+| 主色（粉） | `#C2547C`，悬停 `#A53A63`，暗色主题 `#E58CAE` |
+| 夜空蓝 | `#4F74B8`，暗色 `#92B2EA` |
+| 光环金 | `#E8B64D`，深金 `#B17C1C` |
+| 背景 | 浅色 `#F8F4F7`，暗色 `#16111B` |
+| 图标 | 粉色渐变圆角方 + 白色 Z + 右上金色光环，见 `assets/icon.svg` |
+
+图标源文件是 `assets/icon.svg`；`node scripts/render-icon.mjs` 会用本机 Chrome 渲染出 16–512 的 PNG 和 `icon.ico`，再复制到 `public/`。
+
+## HTTP API
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/settings` | 读取设置 |
+| PUT | `/api/settings` | 更新设置（部分字段） |
+| GET | `/api/system/info` | 系统信息 |
+| GET | `/api/java` | 已探测的 Java |
+| GET | `/api/versions/remote` | Mojang 版本清单 |
+| GET | `/api/versions/loaders` | 加载器版本（Fabric/Quilt/Forge/NeoForge） |
+| GET | `/api/versions/local` | 已安装版本 |
+| POST | `/api/versions/install` | 安装版本（异步任务） |
+| POST | `/api/versions/launch` | 启动游戏 |
+| DELETE | `/api/versions/:id` | 删除版本 |
+| GET | `/api/content/search` | 搜索模组/光影/材质/整合包 |
+| GET | `/api/content/project` | 项目详情与文件 |
+| POST | `/api/content/install` | 安装内容（异步任务） |
+| POST | `/api/content/import` | 上传并导入本地整合包（字节流） |
+| GET | `/api/auth/account` | 当前微软账号（无则 null，不返回令牌） |
+| POST | `/api/auth/microsoft/start` | 发起设备码登录 |
+| POST | `/api/auth/microsoft/poll` | 轮询登录结果 |
+| POST | `/api/auth/logout` | 删除本地账号令牌 |
+| GET | `/api/update/check` | 检查启动器更新 |
+| POST | `/api/update/download` | 下载更新包（异步任务） |
+| POST | `/api/update/install` | 启动更新安装包 |
+| GET | `/api/instances/:id/content` | 实例内容列表 |
+| POST | `/api/instances/:id/content/toggle` | 启用/禁用 |
+| DELETE | `/api/instances/:id/content/file` | 删除文件 |
+| GET | `/api/events` | SSE：任务进度与日志 |
+
+## 目录结构
+
+```
+electron/    Electron 主进程与 preload
+server/      Express API、Minecraft 安装/启动、内容下载
+shared/      前后端共享类型
+src/         React 界面（pages / components / state / styles）
+assets/      图标源文件与多尺寸 PNG / ICO
+scripts/     截图、图标渲染、Electron 启动包装
+```
+
+## 下载源
+
+- Minecraft 元数据与资源：官方优先，失败自动回退 BMCLAPI（设置里可强制）。
+- 模组/光影/材质：Modrinth 直连；CurseForge 需要自己的 API Key（设置 → 下载），没有 Key 时走 cfwidget 与 MC百科桥接。
+- MC百科：仅作为检索与信息源，下载会桥接回 CurseForge / Modrinth 的直链。
+
+## 已知限制
+
+- 微软登录使用 Minecraft 官方客户端的设备码流程；如果微软调整客户端 ID 或接口，可能临时失效，可用 `HOSHINO_MSA_CLIENT_ID` 覆盖。
+- 没有 CurseForge API Key 时，CurseForge 只能按精确 slug 查，关键词搜索会提示补 Key；整合包内容也依赖 Key。
+- Quilt / NeoForge 只验证了元数据，没做完整安装回归；很老的 Forge 版本可能装不上。
+- Java 只做扫描与选择，不会自动下载运行时；需要本机已有 Java 17+（1.17+ 版本）。
+- 更新源必须是 GitHub 仓库或 HTTPS 清单；GitHub Release 没有上传安装包时只能复制发布页链接。
+- 还没有代码签名证书，SmartScreen 可能提示「未知发布者」；macOS / Linux 包也没打。
+- 单文件便携版依赖可写的 `%TEMP%` 解压约 400 MB；Temp 里有旧安装器留下的只读 `ns*.tmp` 时会报 `Error writing temporary file`，改用 ZIP 版即可。
+- 在受限的 Windows 会话（CI、部分远程桌面）里 Chromium 沙箱起不来时，用 `HOSHINO_NO_SANDBOX=1 npm start` 启动；日常桌面环境不需要。
+
+## 环境变量
+
+| 变量 | 说明 |
+| --- | --- |
+| `HOSHINO_PORT` | API 端口，默认 `54321` |
+| `HOSHINO_DATA_DIR` | 数据目录，默认项目下 `data/` |
+| `HOSHINO_HIDDEN` | `1` 时 Electron 不显示窗口（截图/脚本用） |
+| `HOSHINO_NO_SANDBOX` | `1` 时关闭 Chromium 沙箱（受限桌面用） |
+| `HOSHINO_MSA_CLIENT_ID` | 覆盖微软设备码登录的客户端 ID（默认用官方 Minecraft 客户端 ID） |
+| `HOSHINO_API` | 指定 Electron 加载的 API 地址 |
+
+## 界面截图脚本
+
+```bash
+npm run build:web
+npx vite preview --port 4173      # 或 npm run dev:web
+node scripts/shot.mjs "http://127.0.0.1:4173/#/" screens/home.png
+node scripts/shot.mjs "http://127.0.0.1:4173/#/settings" screens/settings.png
+```
+
+截图使用本机 Chrome（puppeteer-core），并模拟 `prefers-reduced-motion`，避免截到入场动画的中间帧。

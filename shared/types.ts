@@ -1,0 +1,286 @@
+/** Shared types between the Node backend and the React renderer. */
+
+export type LoaderType = 'vanilla' | 'fabric' | 'quilt' | 'forge' | 'neoforge';
+
+export type ContentSource = 'modrinth' | 'curseforge' | 'mcmod';
+
+export type ContentType = 'mod' | 'resourcepack' | 'shader' | 'modpack' | 'datapack' | 'world';
+
+export type DownloadSource = 'auto' | 'official' | 'bmclapi';
+
+export interface Settings {
+  gameDir: string;
+  javaPath: string;
+  memoryMB: number;
+  jvmArgs: string;
+  downloadSource: DownloadSource;
+  /** Optional CurseForge API key; without it CF search is disabled and only direct/slug access works. */
+  cfApiKey: string;
+  playerName: string;
+  themeColor: string;
+  themeMode: 'light' | 'dark';
+  versionIsolation: boolean;
+  language: 'zh-CN';
+  /** GitHub「owner/repo」或返回更新清单 JSON 的地址；空表示不检查更新。 */
+  updateFeed: string;
+  /** 启动时自动检查一次更新。 */
+  autoCheckUpdate: boolean;
+}
+
+export interface AccountInfo {
+  type: 'microsoft' | 'offline';
+  name: string;
+  uuid: string;
+  avatarUrl?: string;
+  /** 正版令牌到期时间（ISO），离线账户为空。 */
+  expiresAt?: string;
+}
+
+export interface MicrosoftLoginChallenge {
+  id: string;
+  userCode: string;
+  verificationUri: string;
+  expiresIn: number;
+  interval: number;
+}
+
+export interface MicrosoftLoginStatus {
+  status: 'pending' | 'ok';
+  account?: AccountInfo;
+}
+
+export interface UpdateInfo {
+  configured: boolean;
+  currentVersion: string;
+  latestVersion?: string;
+  hasUpdate: boolean;
+  url?: string;
+  notes?: string;
+  publishedAt?: string;
+  assetName?: string;
+}
+
+export interface JavaInfo {
+  path: string;
+  version: string;
+  major: number;
+  vendor: string;
+  arch: string;
+}
+
+export interface RemoteVersion {
+  id: string;
+  type: 'release' | 'snapshot' | 'old_beta' | 'old_alpha';
+  url: string;
+  time: string;
+  releaseTime: string;
+  sha1?: string;
+}
+
+export interface VersionManifest {
+  latest: { release: string; snapshot: string };
+  versions: RemoteVersion[];
+}
+
+export interface LocalVersion {
+  id: string;
+  /** Raw version id in the version json (for loader installs, e.g. 1.21.1). */
+  gameVersion: string;
+  type: string;
+  loader: LoaderType;
+  loaderVersion?: string;
+  path: string;
+  modCount: number;
+  resourcePackCount: number;
+  shaderPackCount: number;
+  lastPlayed?: string;
+  totalSizeBytes?: number;
+  broken?: boolean;
+}
+
+export interface LoaderOption {
+  type: LoaderType;
+  name: string;
+  versions: { version: string; stable: boolean }[];
+}
+
+export interface InstallVersionRequest {
+  /** Vanilla version id, e.g. "1.21.1". */
+  gameVersion: string;
+  loader?: { type: LoaderType; version?: string };
+  /** Display name for the installed version. Defaults to a generated name. */
+  name?: string;
+  /** Install the version in its own folder (mods/resources isolated). */
+  isolated?: boolean;
+}
+
+export interface VersionDetail {
+  id: string;
+  type: string;
+  releaseTime: string;
+  javaMajor: number;
+  mainClass: string;
+  assetIndex: string;
+  libraries: number;
+  mods: number;
+  resourcePacks: number;
+  shaderPacks: number;
+  loader: LoaderType;
+  loaderVersion?: string;
+  gameVersion: string;
+  sizeBytes: number;
+}
+
+export interface LaunchedGame {
+  pid: number;
+  versionId: string;
+  logFile: string;
+  startedAt: string;
+}
+
+export type TaskState = 'running' | 'done' | 'error' | 'cancelled';
+
+export interface TaskProgress {
+  current: number;
+  total: number;
+  label: string;
+  speed?: number;
+}
+
+export interface TaskInfo {
+  id: string;
+  kind: string;
+  title: string;
+  state: TaskState;
+  progress: TaskProgress;
+  error?: string;
+  startedAt: string;
+  finishedAt?: string;
+  result?: unknown;
+}
+
+export interface TaskEvent {
+  type: 'task' | 'log';
+  task?: TaskInfo;
+  taskId?: string;
+  line?: string;
+}
+
+export interface ContentProject {
+  id: string;
+  source: ContentSource;
+  type: ContentType;
+  slug: string;
+  title: string;
+  description: string;
+  author: string;
+  iconUrl?: string;
+  downloads: number;
+  follows: number;
+  categories: string[];
+  gameVersions: string[];
+  loaders: string[];
+  updatedAt?: string;
+  url: string;
+  /** Extra links, e.g. CurseForge / Modrinth / GitHub from MC百科. */
+  links?: { label: string; url: string }[];
+  /** MC百科 class id used for bridging. */
+  mcmodId?: string;
+}
+
+export interface ContentFile {
+  name: string;
+  url: string;
+  size: number;
+  sha1?: string;
+  /** Modrinth version id / CurseForge file id. */
+  id?: string;
+}
+
+export interface ContentDependency {
+  projectId?: string;
+  versionId?: string;
+  name: string;
+  type: 'required' | 'optional' | 'incompatible' | 'embedded';
+  source?: ContentSource;
+}
+
+export interface ContentVersion {
+  id: string;
+  name: string;
+  versionNumber: string;
+  gameVersions: string[];
+  loaders: string[];
+  datePublished: string;
+  downloads: number;
+  files: ContentFile[];
+  dependencies: ContentDependency[];
+}
+
+export interface ContentProjectDetail extends ContentProject {
+  body?: string;
+  versions: ContentVersion[];
+}
+
+export interface ContentSearchResult {
+  hits: ContentProject[];
+  offset: number;
+  limit: number;
+  total: number;
+  source: ContentSource;
+}
+
+export interface ContentSearchQuery {
+  source: ContentSource;
+  type: ContentType;
+  query: string;
+  gameVersion?: string;
+  loader?: string;
+  offset?: number;
+  limit?: number;
+  sort?: 'relevance' | 'downloads' | 'updated' | 'newest';
+  category?: string;
+}
+
+export interface LocalContentEntry {
+  fileName: string;
+  enabled: boolean;
+  size: number;
+  sha1?: string;
+  title?: string;
+  iconUrl?: string;
+  projectId?: string;
+  source?: ContentSource;
+  version?: string;
+  modrinthId?: string;
+}
+
+export interface InstanceContent {
+  mods: LocalContentEntry[];
+  resourcePacks: LocalContentEntry[];
+  shaderPacks: LocalContentEntry[];
+}
+
+export interface InstallContentRequest {
+  source: ContentSource;
+  projectId: string;
+  versionId?: string;
+  instanceId: string;
+  type: ContentType;
+}
+
+export interface SystemInfo {
+  platform: string;
+  arch: string;
+  totalMemMB: number;
+  freeMemMB: number;
+  appVersion: string;
+  dataDir: string;
+  gameDir: string;
+  java: JavaInfo[];
+  cpu: string;
+}
+
+export interface AppEventMap {
+  task: TaskEvent;
+}
