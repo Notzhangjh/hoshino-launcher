@@ -17,7 +17,7 @@ import { getAssetIndex, getVersionEntry, getVersionJsonByUrl } from './mojang.js
 import { getLoaderProfile, isLoaderType, loaderLabel, resolveLoaderVersion } from './loaders.js';
 import { extractNatives } from './natives.js';
 import { mergeVersionJson, resolveLibraries, type ResolvedLibrary, type VersionJson } from './versionJson.js';
-import { pickJava } from './java.js';
+import { ensureJava } from './javaRuntime.js';
 import { isSafeVersionId } from './versionStore.js';
 
 const LIB_CONCURRENCY = 8;
@@ -293,7 +293,8 @@ async function installForgeLike(
   checkCancelled(task);
 
   const requiredMajor = Number(vanilla.javaVersion?.majorVersion ?? 8);
-  const java = pickJava(Math.max(8, requiredMajor));
+  task.log(`准备 Java ${requiredMajor} 运行时...`);
+  const java = await ensureJava(Math.max(8, requiredMajor));
   task.log(`使用 Java ${java.version} 运行 ${loaderLabel(options.loaderType)} 安装器`);
   task.update({ current: 0, total: 1, label: `运行 ${loaderLabel(options.loaderType)} 安装器...` });
 

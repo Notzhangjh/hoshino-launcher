@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import type { JavaInfo } from '../../shared/types.js';
-import { getSettings } from '../config.js';
+import { getSettings, gamePaths } from '../config.js';
 
 const VERSION_RE = /version "([^"]+)"/i;
 
@@ -98,17 +98,23 @@ export function listJava(force = false): JavaInfo[] {
     }
   }
 
-  // Recursive scan of the bundled java dir (downloaded runtimes).
-  const bundled = path.join(process.cwd(), 'data', 'java');
-  try {
-    for (const entry of fs.readdirSync(bundled, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const exe = path.join(bundled, entry.name, 'bin', 'java.exe');
-      if (fs.existsSync(exe)) candidates.add(exe);
+  // Recursive scan of the launcher-managed java dir (downloaded runtimes).
+  const bundled = gamePaths().javaDir;
+  const scanBundled = (dir: string, depth: number) => {
+    if (depth > 4) return;
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
     }
-  } catch {
-    /* ignore */
-  }
+    const direct = path.join(dir, 'bin', 'java.exe');
+    if (fs.existsSync(direct)) candidates.add(direct);
+    for (const entry of entries) {
+      if (entry.isDirectory()) scanBundled(path.join(dir, entry.name), depth + 1);
+    }
+  };
+  scanBundled(bundled, 0);
 
   const list: JavaInfo[] = [];
   const seen = new Set<string>();
@@ -124,20 +130,30 @@ export function listJava(force = false): JavaInfo[] {
   return list;
 }
 
-/** Pick the best java for the required major version. */
+export class JavaMissingError extends Error {
+  readonly requiredMajor: number;
+  readonly available: number[];
+
+  constructor(requiredMajor: number, available: number[]) {
+    super(`这个版本需要 Java ${requiredMajor}，当前只找到 Java ${available.join(' / ') || '（无）'}。`);
+    this.name = 'JavaMissingError';
+    this.requiredMajor = requiredMajor;
+    this.available = available;
+  }
+}
+
+/** Pick the best java for the required major version. Never falls back to an older major. */
 export function pickJava(requiredMajor: number): JavaInfo {
   const settings = getSettings();
+  const list = listJava();
   if (settings.javaPath) {
     const own = probeJava(settings.javaPath);
-    if (own) return own;
-  }
-  const list = listJava();
-  if (!list.length) {
-    throw new Error('没有找到 Java。请先安装 Java 21 或在设置里手动指定 Java 路径。');
+    if (own && own.major >= requiredMajor) return own;
   }
   const ok = list.filter((j) => j.major >= requiredMajor).sort((a, b) => a.major - b.major);
   if (ok.length) return ok[0];
-  return list.sort((a, b) => b.major - a.major)[0];
+  const available = [...new Set(list.map((j) => j.major))].sort((a, b) => b - a);
+  throw new JavaMissingError(requiredMajor, available);
 }
 
 export function clearJavaCache() {

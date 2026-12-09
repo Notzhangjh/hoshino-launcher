@@ -11,7 +11,8 @@ import type { JavaInfo, LaunchedGame, Settings } from '../../shared/types.js';
 import { ensureDir, gamePaths, getSettings, versionDir, versionJarPath } from '../config.js';
 import { type AuthSession } from './auth.js';
 import { getLaunchAuth } from './microsoftAuth.js';
-import { pickJava } from './java.js';
+import { JavaMissingError } from './java.js';
+import { ensureJava } from './javaRuntime.js';
 import { extractNatives } from './natives.js';
 import { classpathLibraries, formatArguments, resolveLibraries, type VersionJson } from './versionJson.js';
 import { markPlayed, resolveVersion } from './versionStore.js';
@@ -234,7 +235,14 @@ export async function launchGame(options: LaunchOptions): Promise<LaunchedGame> 
   const { json } = resolvedVersion;
   if (!json.mainClass) throw new LaunchError(`版本 ${versionId} 的版本文件不完整（缺少 mainClass），请重新安装`);
 
-  const java = pickJava(Number(json.javaVersion?.majorVersion ?? 8));
+  const requiredJava = Number(json.javaVersion?.majorVersion ?? 8);
+  let java: JavaInfo;
+  try {
+    java = await ensureJava(requiredJava);
+  } catch (err) {
+    const detail = err instanceof JavaMissingError ? err.message : err instanceof Error ? err.message : String(err);
+    throw new LaunchError(`版本 ${versionId} 需要 Java ${requiredJava}，自动安装失败：${detail}`);
+  }
   const paths = gamePaths();
   ensureDir(paths.gameDir);
 
