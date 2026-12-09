@@ -31,7 +31,6 @@ systemRouter.put('/settings', (req, res) => {
     'language',
     'updateFeed',
     'autoCheckUpdate',
-    'introEnabled',
   ];
   const clean: Partial<Settings> = {};
   for (const key of allowed) {
@@ -47,7 +46,6 @@ systemRouter.put('/settings', (req, res) => {
   if (clean.downloadSource && !['auto', 'official', 'bmclapi'].includes(clean.downloadSource)) {
     clean.downloadSource = 'auto';
   }
-  if (clean.introEnabled !== undefined) clean.introEnabled = Boolean(clean.introEnabled);
   res.json(saveSettings(clean));
 });
 

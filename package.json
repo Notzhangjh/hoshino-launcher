@@ -1,7 +1,7 @@
 {
   "name": "hoshino-launcher",
   "productName": "Hoshino Launcher",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "description": "A PCL2-like Minecraft launcher with a pink / blue / gold theme",
   "main": "electron/main.cjs",
