@@ -10,14 +10,18 @@
 
 到 [Releases](https://github.com/Notzhangjh/hoshino-launcher/releases) 下载最新版：
 
-- `Hoshino.Launcher-0.2.1-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
-- `HoshinoLauncher-0.2.1-portable.exe`：单文件便携版，会释放到 `%TEMP%`
+- `Hoshino.Launcher-0.2.2-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
+- `HoshinoLauncher-0.2.2-portable.exe`：单文件便携版，会释放到 `%TEMP%`
 
 ![首页](screens/home.png)
 
 | 下载中心 | 实例管理 |
 | --- | --- |
 | ![下载中心](screens/downloads.png) | ![实例管理](screens/instance.png) |
+
+| 启动动画 | 挥镐 |
+| --- | --- |
+| ![启动动画](screens/intro-firstrun.png) | ![挥镐](screens/intro-jump2.png) |
 
 | 设置 | 暗色模式 |
 | --- | --- |
@@ -38,6 +42,7 @@
 - **内容**：Modrinth、CurseForge、MC百科三路搜索；模组依赖会递归安装（如 Iris 自动带上 Sodium）；光影和材质包复用同一套安装管线。
 - **实例**：按版本隔离的 mods / resourcepacks / shaderpacks，可启用、禁用、删除、打开目录。
 - **界面**：首页、游戏版本、下载中心（4 个内容 tab + 版本安装）、实例详情、设置；明暗主题 + 强调色，窗口无边框。
+- **启动动画**：每次打开启动器（每个窗口首次）播放 5 秒星野登场动画——扛着钻石镐跑进画面、跃起砸碎矿石、落地比耶，粉蓝金手绘 + 像素方块。可在设置 → 外观关闭或重播，按 Esc 跳过。
 - **任务**：安装/删除都是后台任务，SSE 推送进度，右下角任务托盘可看日志、可取消。
 - **品牌**：粉底白 Z 光环图标，粉蓝金主题，应用名 Hoshino Launcher。
 
@@ -71,10 +76,10 @@ npm start          # Electron 加载构建产物
 
 ```bash
 npm run package
-# 单文件自解压版：release/HoshinoLauncher-0.2.1-portable.exe（约 112 MB，未签名）
+# 单文件自解压版：release/HoshinoLauncher-0.2.2-portable.exe（约 114 MB，未签名）
 
 npx electron-builder --win zip --x64
-# 解压版：release/Hoshino Launcher-0.2.1-win.zip（约 162 MB）
+# 解压版：release/Hoshino Launcher-0.2.2-win.zip（约 164 MB）
 ```
 
 **推荐用 ZIP 版**：解压到任意目录，双击 `Hoshino Launcher.exe` 即可，不写临时目录、不会被 NSIS 的 `%TEMP%` 权限问题卡住。单文件便携版会先把约 400 MB 释放到 `%TEMP%`，如果 Temp 里有别的安装器留下的、当前用户无写权限的 `ns*.tmp` 目录，会报 `Error writing temporary file`；删掉那个目录（需要管理员）或直接用 ZIP 版。
@@ -182,6 +187,7 @@ npm run build:web
 npx vite preview --port 4173      # 或 npm run dev:web
 node scripts/shot.mjs "http://127.0.0.1:4173/#/" screens/home.png
 node scripts/shot.mjs "http://127.0.0.1:4173/#/settings" screens/settings.png
+node scripts/shot-live.mjs "http://127.0.0.1:4173/?intro=1#/" screens/intro-jump2.png 1950
 ```
 
-截图使用本机 Chrome（puppeteer-core），并模拟 `prefers-reduced-motion`，避免截到入场动画的中间帧。
+截图使用本机 Chrome（puppeteer-core）。`shot.mjs` 模拟 `prefers-reduced-motion` 拍静态页；启动动画用 `shot-live.mjs` 按真实时间抓帧，`?intro=1` 强制每次预览。

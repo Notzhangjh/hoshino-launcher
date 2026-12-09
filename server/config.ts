@@ -38,6 +38,7 @@ export function defaultSettings(): Settings {
     language: 'zh-CN',
     updateFeed: 'Notzhangjh/hoshino-launcher',
     autoCheckUpdate: true,
+    introEnabled: true,
   };
 }
 

@@ -25,6 +25,8 @@ export interface Settings {
   updateFeed: string;
   /** 启动时自动检查一次更新。 */
   autoCheckUpdate: boolean;
+  /** 打开启动器时播放星野登场动画。 */
+  introEnabled: boolean;
 }
 
 export interface AccountInfo {

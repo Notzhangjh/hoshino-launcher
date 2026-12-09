@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppProvider, useApp } from './state/AppContext';
 import { TaskCenterProvider, useTaskCenter } from './state/TaskCenter';
 import { api, subscribeEvents } from './api';
@@ -6,6 +6,7 @@ import type { UpdateInfo } from '@shared/types';
 import { useRoute } from './router';
 import Sidebar from './components/Sidebar';
 import TitleBar from './components/TitleBar';
+import LaunchIntro from './components/LaunchIntro';
 import Home from './pages/Home';
 import Versions from './pages/Versions';
 import Downloads from './pages/Downloads';
@@ -77,11 +78,51 @@ function Shell() {
   );
 }
 
+const INTRO_SEEN_KEY = 'hoshino-intro-seen';
+
+function IntroGate({ children }: { children: React.ReactNode }) {
+  const { settings } = useApp();
+  const [visible, setVisible] = useState(false);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    const replay = () => {
+      setTick((n) => n + 1);
+      setVisible(true);
+    };
+    window.addEventListener('hoshino:replay-intro', replay);
+    return () => window.removeEventListener('hoshino:replay-intro', replay);
+  }, []);
+
+  useEffect(() => {
+    if (!settings) return;
+    const forced = new URLSearchParams(window.location.search).has('intro');
+    const seen = window.sessionStorage.getItem(INTRO_SEEN_KEY) === '1';
+    if (forced || (settings.introEnabled !== false && !seen)) {
+      setVisible(true);
+    }
+  }, [settings]);
+
+  const finish = useCallback(() => {
+    window.sessionStorage.setItem(INTRO_SEEN_KEY, '1');
+    setVisible(false);
+  }, []);
+
+  return (
+    <>
+      {children}
+      {visible && <LaunchIntro key={tick} onDone={finish} />}
+    </>
+  );
+}
+
 export default function App() {
   return (
     <AppProvider>
       <TaskCenterProvider>
-        <Shell />
+        <IntroGate>
+          <Shell />
+        </IntroGate>
       </TaskCenterProvider>
     </AppProvider>
   );

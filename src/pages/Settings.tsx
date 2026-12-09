@@ -12,6 +12,7 @@ import {
   LogIn,
   LogOut,
   Palette,
+  Play,
   RefreshCw,
   RotateCcw,
   Save,
@@ -57,6 +58,7 @@ const EDITABLE_KEYS = [
   'themeColor',
   'updateFeed',
   'autoCheckUpdate',
+  'introEnabled',
 ] as const;
 
 type Draft = Pick<Settings, (typeof EDITABLE_KEYS)[number]>;
@@ -75,6 +77,7 @@ function toDraft(s: Settings): Draft {
     themeColor: s.themeColor,
     updateFeed: s.updateFeed ?? '',
     autoCheckUpdate: s.autoCheckUpdate ?? true,
+    introEnabled: s.introEnabled ?? true,
   };
 }
 
@@ -604,6 +607,28 @@ export default function SettingsPage() {
                       {draft.themeColor?.toLowerCase() === c && <Check size={13} color="#fff" />}
                     </button>
                   ))}
+                </div>
+              </Field>
+
+              <Field
+                label="启动动画"
+                desc="每次打开启动器，星野会扛着镐子跑出来敲一块钻石矿；关掉就秒进主界面。"
+              >
+                <div className="row gap-8">
+                  <button
+                    className={`switch ${draft.introEnabled ? 'on' : ''}`}
+                    onClick={() => patch('introEnabled', !draft.introEnabled)}
+                    aria-pressed={draft.introEnabled}
+                  />
+                  <button
+                    className="btn sm ghost"
+                    onClick={() => {
+                      window.dispatchEvent(new Event('hoshino:replay-intro'));
+                      toast('正在重播启动动画', 'info');
+                    }}
+                  >
+                    <Play size={13} /> 重播
+                  </button>
                 </div>
               </Field>
             </section>
