@@ -6,6 +6,13 @@
 >
 > 仓库：<https://github.com/Notzhangjh/hoshino-launcher>
 
+## 下载
+
+到 [Releases](https://github.com/Notzhangjh/hoshino-launcher/releases) 下载最新版：
+
+- `Hoshino.Launcher-0.2.0-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
+- `HoshinoLauncher-0.2.0-portable.exe`：单文件便携版，会释放到 `%TEMP%`
+
 ![首页](screens/home.png)
 
 | 下载中心 | 实例管理 |
