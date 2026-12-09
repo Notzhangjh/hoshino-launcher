@@ -36,7 +36,7 @@ export function defaultSettings(): Settings {
     themeMode: 'light',
     versionIsolation: true,
     language: 'zh-CN',
-    updateFeed: '',
+    updateFeed: 'Notzhangjh/hoshino-launcher',
     autoCheckUpdate: true,
   };
 }

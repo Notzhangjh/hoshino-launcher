@@ -3,6 +3,8 @@
 一个对标 PCL2 的 Minecraft 启动器：版本安装、启动、模组 / 光影 / 材质包下载。界面是粉、蓝、金三色的「星野色」——粉色取自小鸟游星野的发色，蓝色是夜空，金色是她的光环。
 
 > 非官方启动器，与 Mojang / Microsoft / 小鸟游星野无关。支持微软正版登录，未登录时自动使用离线账户。
+>
+> 仓库：<https://github.com/Notzhangjh/hoshino-launcher>
 
 ![首页](screens/home.png)
 
@@ -25,7 +27,7 @@
 - **版本**：Mojang 版本清单 + Fabric / Forge / NeoForge / Quilt 加载器安装，原版与 Fabric / Forge 已在 1.20.1 实测安装并成功启动；natives、资源文件、版本隔离都已处理。
 - **正版登录**：微软设备码登录（`microsoft.com/link` 输入 8 位代码），Xbox Live / XSTS / Minecraft Services 全链路已打通；令牌只存本机 `data/account.json`，启动时自动刷新并作为正版身份进入游戏，退出后回退离线账户。
 - **整合包**：本地导入 `.mrpack` / CurseForge 整合包 zip，自动识别 MC 版本与加载器、创建独立实例、安装内容；导入按钮在「下载中心 → 整合包」。
-- **更新**：设置里填 GitHub 仓库或 HTTPS 清单即可检查、下载并启动新版本安装包；启动时检查可关，失败不打扰。
+- **更新**：默认检查 `Notzhangjh/hoshino-launcher` 的 Releases，也可以在设置里换成自己的 GitHub 仓库或 HTTPS 清单；支持检查、下载并拉起新版本安装包，启动时检查可关，失败不打扰。
 - **内容**：Modrinth、CurseForge、MC百科三路搜索；模组依赖会递归安装（如 Iris 自动带上 Sodium）；光影和材质包复用同一套安装管线。
 - **实例**：按版本隔离的 mods / resourcepacks / shaderpacks，可启用、禁用、删除、打开目录。
 - **界面**：首页、游戏版本、下载中心（4 个内容 tab + 版本安装）、实例详情、设置；明暗主题 + 强调色，窗口无边框。
