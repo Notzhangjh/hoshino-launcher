@@ -8,6 +8,7 @@ import type {
   InstanceContent,
   InstallVersionRequest,
   LaunchedGame,
+  LaunchTaskResponse,
   LoaderOption,
   LocalVersion,
   RemoteVersion,
@@ -21,6 +22,8 @@ export const launcherApi = {
   installVersion: (req: InstallVersionRequest) => api.post<{ taskId: string }>('/versions/install', req),
   launchVersion: (versionId: string, playerName: string) =>
     api.post<LaunchedGame>('/versions/launch', { versionId, playerName }),
+  launchTask: (versionId: string, playerName?: string) =>
+    api.post<LaunchTaskResponse>('/versions/launch-task', { versionId, playerName }),
   deleteVersion: (id: string) => api.del<{ ok: true }>(`/versions/${encodeURIComponent(id)}`),
   versionDetail: (id: string) => api.get<LocalVersion>(`/versions/${encodeURIComponent(id)}`),
 

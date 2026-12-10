@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import type { JavaInfo, LaunchedGame, Settings } from '../../shared/types.js';
+import type { JavaInfo, LaunchedGame, LaunchProgress, LaunchStage, Settings } from '../../shared/types.js';
 import { ensureDir, gamePaths, getSettings, versionDir, versionJarPath } from '../config.js';
 import { type AuthSession } from './auth.js';
 import { getLaunchAuth } from './microsoftAuth.js';
@@ -22,6 +22,8 @@ export interface LaunchOptions {
   playerName?: string;
   /** Build and log the command line without starting java (used for tests). */
   dryRun?: boolean;
+  /** Called from the real launch steps; used by the task-backed launch screen. */
+  onProgress?: (progress: LaunchProgress) => void;
 }
 
 const LAUNCHER_BRAND = 'HoshinoLauncher';
@@ -227,22 +229,51 @@ export async function launchGame(options: LaunchOptions): Promise<LaunchedGame> 
   const versionId = String(options.versionId ?? '').trim();
   if (!versionId) throw new LaunchError('缺少 versionId');
 
+  const report = (percent: number, stage: LaunchStage, label: string, detail?: string) => {
+    try {
+      options.onProgress?.({ percent: Math.max(0, Math.min(100, percent)), stage, label, detail });
+    } catch {
+      /* progress reporting must never break the launch */
+    }
+  };
+  const mb = (bytes: number | undefined): string =>
+    bytes && Number.isFinite(bytes) ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : '';
+
+  report(2, 'prepare', `正在读取 ${versionId} 的版本信息`);
   const settings = getSettings();
   const playerName = String(options.playerName ?? '').trim() || settings.playerName;
-  const auth = await getLaunchAuth(playerName);
+  report(6, 'prepare', '已读取启动设置', `内存 ${Math.max(512, Number(settings.memoryMB) || 4096)} MB`);
   const resolvedVersion = resolveVersion(versionId);
   if (!resolvedVersion) throw new LaunchError(`版本 ${versionId} 未安装或版本文件缺失`);
   const { json } = resolvedVersion;
+  const auth = await getLaunchAuth(playerName);
+  report(
+    12,
+    'auth',
+    `登录状态正常：${auth.name}`,
+    auth.userType === 'msa' ? '微软正版账户' : '离线账户'
+  );
   if (!json.mainClass) throw new LaunchError(`版本 ${versionId} 的版本文件不完整（缺少 mainClass），请重新安装`);
 
   const requiredJava = Number(json.javaVersion?.majorVersion ?? 8);
   let java: JavaInfo;
   try {
-    java = await ensureJava(requiredJava);
+    report(20, 'java', `正在准备 Java ${requiredJava} 运行时`);
+    java = await ensureJava(requiredJava, (progress) => {
+      const percent = 20 + (Math.max(0, Math.min(100, progress.percent)) / 100) * 38;
+      let detail: string | undefined = progress.label;
+      if (progress.phase === 'download' && progress.total) {
+        detail = `${progress.label} · ${mb(progress.received)} / ${mb(progress.total)}`;
+      } else if (progress.phase === 'ready') {
+        detail = `${progress.label} · ${progress.percent}%`;
+      }
+      report(percent, 'java', progress.label, detail);
+    });
   } catch (err) {
     const detail = err instanceof JavaMissingError ? err.message : err instanceof Error ? err.message : String(err);
     throw new LaunchError(`版本 ${versionId} 需要 Java ${requiredJava}，自动安装失败：${detail}`);
   }
+  report(58, 'java', `Java ${java.major} 已就绪`, java.path);
   const paths = gamePaths();
   ensureDir(paths.gameDir);
 
@@ -260,10 +291,12 @@ export async function launchGame(options: LaunchOptions): Promise<LaunchedGame> 
 
   let args: string[] = [];
   try {
+    report(62, 'files', '正在整理运行环境', '检查 natives、依赖库与游戏目录');
     const built = buildLaunchCommand(json, versionId, settings, auth, java, paths, log);
     args = built.args;
     // built.logFileArgs mirrors args; kept for readability of the log header.
     void built.logFileArgs;
+    report(82, 'process', '启动参数已生成', 'JVM 参数与游戏参数已就绪');
 
     log(`[Hoshino Launcher] ${new Date().toISOString()} 启动 ${versionId}`);
     log(`[Hoshino Launcher] 玩家：${auth.name}（${auth.uuid}）`);
@@ -276,9 +309,11 @@ export async function launchGame(options: LaunchOptions): Promise<LaunchedGame> 
     if (dryRun) {
       log('[Hoshino Launcher] dry-run：仅生成启动参数，未实际启动 Java 进程');
       markPlayed(versionId);
+      report(100, 'done', '启动参数已生成', 'dry-run 模式，未启动游戏');
       return { pid: 0, versionId, logFile, startedAt: new Date().toISOString() };
     }
 
+    report(88, 'process', '正在启动游戏进程', `Java ${java.major} · ${path.basename(java.path)}`);
     const child = spawn(java.path, args, {
       cwd: paths.gameDir,
       stdio: ['ignore', logFd, logFd],
@@ -289,6 +324,21 @@ export async function launchGame(options: LaunchOptions): Promise<LaunchedGame> 
     if (!pid) {
       throw new LaunchError('未能启动 Java 进程');
     }
+    // Wait for the OS to confirm the process is alive before reporting success.
+    // The timeout is a fallback for platforms that never emit 'spawn'.
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const finish = (err?: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (err) reject(err);
+        else resolve();
+      };
+      const timer = setTimeout(() => finish(), 1500);
+      child.once('spawn', () => finish());
+      child.once('error', (err) => finish(err));
+    });
     child.on('error', (err) => {
       try {
         fs.appendFileSync(logFile, `[Hoshino Launcher] 进程错误：${err.message}\n`);
@@ -305,7 +355,12 @@ export async function launchGame(options: LaunchOptions): Promise<LaunchedGame> 
     });
     child.unref();
     log(`[Hoshino Launcher] 已启动，pid=${pid}`);
+    report(96, 'window', '游戏进程已启动', `pid ${pid} · 窗口稍后出现`);
     markPlayed(versionId);
+    // Give the renderer a moment to create its window so the launch screen's
+    // final "窗口" stage is visible instead of flashing past in one tick.
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    report(100, 'done', '游戏已启动', `pid ${pid}`);
     return { pid, versionId, logFile, startedAt: new Date().toISOString() };
   } finally {
     try {

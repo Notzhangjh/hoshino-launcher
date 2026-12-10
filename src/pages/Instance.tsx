@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useApp } from '../state/AppContext';
+import { useLaunchScreen } from '../state/LaunchScreen';
 import { useTaskCenter } from '../state/TaskCenter';
 import { launcherApi } from '../services';
 import { formatBytes, formatDate, api } from '../api';
@@ -162,8 +163,9 @@ function InstancePicker() {
 }
 
 function InstanceDetail({ id }: { id: string }) {
-  const { versions, settings, loadingVersions, refreshVersions } = useApp();
+  const { versions, loadingVersions, refreshVersions } = useApp();
   const { toast } = useTaskCenter();
+  const { start } = useLaunchScreen();
 
   const version: LocalVersion | undefined = versions.find((v) => v.id === id);
 
@@ -173,7 +175,6 @@ function InstanceDetail({ id }: { id: string }) {
   const [error, setError] = useState('');
   const [busyFile, setBusyFile] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
-  const [launching, setLaunching] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<{ entry: LocalContentEntry; kind: InstanceTab } | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -247,15 +248,8 @@ function InstanceDetail({ id }: { id: string }) {
   }
 
   async function launch() {
-    setLaunching(true);
-    try {
-      await launcherApi.launchVersion(id, settings?.playerName || 'Player');
-      toast('游戏正在启动，稍等一下', 'success');
-    } catch (e) {
-      toast(e instanceof Error ? e.message : '启动失败', 'error');
-    } finally {
-      setLaunching(false);
-    }
+    if (!version) return;
+    await start(version);
   }
 
   if (!version) {
@@ -344,9 +338,9 @@ function InstanceDetail({ id }: { id: string }) {
           >
             <FolderOpen size={15} /> 打开目录
           </button>
-          <button className="btn primary" onClick={() => void launch()} disabled={launching || !!version.broken}>
-            {launching ? <Spinner size={15} /> : <Play size={15} />}
-            {launching ? '启动中…' : '启动'}
+          <button className="btn primary" onClick={() => void launch()} disabled={!!version.broken}>
+            <Play size={15} />
+            启动
           </button>
         </div>
       </div>

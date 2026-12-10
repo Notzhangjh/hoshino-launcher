@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AppProvider, useApp } from './state/AppContext';
 import { TaskCenterProvider, useTaskCenter } from './state/TaskCenter';
+import { LaunchScreenProvider } from './state/LaunchScreen';
 import { api, subscribeEvents } from './api';
 import type { UpdateInfo } from '@shared/types';
 import { useRoute } from './router';
@@ -81,7 +82,9 @@ export default function App() {
   return (
     <AppProvider>
       <TaskCenterProvider>
-        <Shell />
+        <LaunchScreenProvider>
+          <Shell />
+        </LaunchScreenProvider>
       </TaskCenterProvider>
     </AppProvider>
   );

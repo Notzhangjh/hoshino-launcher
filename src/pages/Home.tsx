@@ -1,9 +1,7 @@
-import { useState } from 'react';
 import { Boxes, ChevronRight, Layers, Package, Play, Sparkles } from 'lucide-react';
 import { useApp } from '../state/AppContext';
-import { useTaskCenter } from '../state/TaskCenter';
+import { useLaunchScreen } from '../state/LaunchScreen';
 import { useSelectedVersion } from '../state/useSelectedVersion';
-import { launcherApi } from '../services';
 import { navigate } from '../router';
 import { EmptyState } from '../components/ui';
 import { loaderClass, loaderLabel, loaderShort } from '../format';
@@ -27,9 +25,8 @@ function greeting() {
 
 export default function Home() {
   const { settings, versions, loadingVersions, system } = useApp();
-  const { toast } = useTaskCenter();
+  const { start } = useLaunchScreen();
   const { selected, select } = useSelectedVersion(versions);
-  const [launching, setLaunching] = useState(false);
 
   const current = versions.find((v) => v.id === selected);
   const player = settings?.playerName || 'Steve';
@@ -37,15 +34,7 @@ export default function Home() {
   async function launch(version?: LocalVersion) {
     const target = version || current;
     if (!target) return;
-    setLaunching(true);
-    try {
-      await launcherApi.launchVersion(target.id, player);
-      toast(`已启动 ${target.id}`, 'success');
-    } catch (e) {
-      toast(e instanceof Error ? e.message : '启动失败', 'error');
-    } finally {
-      setLaunching(false);
-    }
+    await start(target);
   }
 
   const recent = versions.slice(0, 4);
@@ -74,9 +63,9 @@ export default function Home() {
                     </option>
                   ))}
                 </select>
-                <button className="hero-launch" onClick={() => launch()} disabled={!current || launching}>
-                  {launching ? <span className="spinner" /> : <Play size={18} fill="currentColor" />}
-                  {launching ? '正在点亮…' : '启动游戏'}
+                <button className="hero-launch" onClick={() => launch()} disabled={!current}>
+                  <Play size={18} fill="currentColor" />
+                  启动游戏
                 </button>
               </>
             ) : (

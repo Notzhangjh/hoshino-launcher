@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { DATA_DIR, defaultSettings, gamePaths, getSettings, saveSettings } from '../config.js';
 import { listJava } from '../minecraft/java.js';
-import { cancelTask, getTaskLogs, listTasks } from '../events.js';
+import { cancelTask, getTask, getTaskLogs, listTasks } from '../events.js';
 import { checkForUpdate, currentVersion, installUpdate, startUpdateDownload } from '../update.js';
 import type { Settings, SystemInfo } from '../../shared/types.js';
 
@@ -74,6 +74,15 @@ systemRouter.get('/java', (req, res) => {
 
 systemRouter.get('/tasks', (_req, res) => {
   res.json(listTasks());
+});
+
+systemRouter.get('/tasks/:id', (req, res) => {
+  const task = getTask(req.params.id);
+  if (!task) {
+    res.status(404).json({ error: '任务不存在或已过期' });
+    return;
+  }
+  res.json({ ...task.info, progress: { ...task.info.progress } });
 });
 
 systemRouter.get('/tasks/:id/logs', (req, res) => {

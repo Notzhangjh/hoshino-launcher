@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useApp } from '../state/AppContext';
+import { useLaunchScreen } from '../state/LaunchScreen';
 import { useTaskCenter } from '../state/TaskCenter';
 import { useSelectedVersion } from '../state/useSelectedVersion';
 import { launcherApi } from '../services';
@@ -29,12 +30,12 @@ const LOADERS: { type: LoaderType; label: string }[] = [
 export default function Versions() {
   const { versions, loadingVersions, refreshVersions, settings, versionsError } = useApp();
   const { toast } = useTaskCenter();
+  const { start } = useLaunchScreen();
   const { selected, select } = useSelectedVersion(versions);
 
   const [filter, setFilter] = useState('');
   const [deleting, setDeleting] = useState<LocalVersion | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
-  const [launchingId, setLaunchingId] = useState('');
 
   const [remote, setRemote] = useState<RemoteVersion[] | null>(null);
   const [remoteError, setRemoteError] = useState('');
@@ -125,15 +126,7 @@ export default function Versions() {
   }
 
   async function launch(v: LocalVersion) {
-    setLaunchingId(v.id);
-    try {
-      await launcherApi.launchVersion(v.id, settings?.playerName || 'Steve');
-      toast(`已启动 ${v.id}`, 'success');
-    } catch (e) {
-      toast(e instanceof Error ? e.message : '启动失败', 'error');
-    } finally {
-      setLaunchingId('');
-    }
+    await start(v);
   }
 
   async function confirmDelete() {
@@ -267,9 +260,8 @@ export default function Versions() {
                           e.stopPropagation();
                           void launch(v);
                         }}
-                        disabled={launchingId === v.id}
                       >
-                        {launchingId === v.id ? <Spinner size={14} /> : <Play size={14} fill="currentColor" />}
+                        <Play size={14} fill="currentColor" />
                         启动
                       </button>
                     </div>

@@ -138,6 +138,22 @@ export interface LaunchedGame {
   startedAt: string;
 }
 
+/** Stages shown by the launch screen, in display order. */
+export type LaunchStage = 'prepare' | 'auth' | 'java' | 'files' | 'process' | 'window' | 'done';
+
+export interface LaunchProgress {
+  /** Overall progress, 0-100. */
+  percent: number;
+  stage: LaunchStage;
+  label: string;
+  detail?: string;
+}
+
+export interface LaunchTaskResponse {
+  taskId: string;
+  task: TaskInfo;
+}
+
 export type TaskState = 'running' | 'done' | 'error' | 'cancelled';
 
 export interface TaskProgress {
@@ -145,6 +161,10 @@ export interface TaskProgress {
   total: number;
   label: string;
   speed?: number;
+  /** Launch task stage key, when the task drives the launch screen. */
+  stage?: LaunchStage;
+  /** Extra human-readable line shown under the progress bar. */
+  detail?: string;
 }
 
 export interface TaskInfo {

@@ -8,6 +8,7 @@ import { getLoaderOptions, isLoaderType } from '../minecraft/loaders.js';
 import { getRemoteVersions } from '../minecraft/mojang.js';
 import { startInstall } from '../minecraft/installer.js';
 import { LaunchError, launchGame } from '../minecraft/launcher.js';
+import { createTask } from '../events.js';
 import {
   deleteLocalVersion,
   getVersionDetail,
@@ -92,6 +93,55 @@ versionsRouter.post('/versions/launch', async (req: Request, res: Response) => {
     }
     sendError(res, err);
   }
+});
+
+/**
+ * POST /versions/launch-task → { taskId, task }
+ * Starts a game launch as a task so the launch screen can follow real stages.
+ */
+versionsRouter.post('/versions/launch-task', (req: Request, res: Response) => {
+  const body = (req.body ?? {}) as { versionId?: string; playerName?: string };
+  const versionId = String(body.versionId ?? '').trim();
+  if (!versionId) {
+    res.status(400).json({ error: '缺少 versionId' });
+    return;
+  }
+
+  const task = createTask('launch', `启动 ${versionId}`);
+  task.update({ current: 0, total: 100, label: '正在准备启动…', stage: 'prepare' });
+  task.log(`开始启动 ${versionId}`);
+
+  let lastStage = '';
+  void launchGame({
+    versionId,
+    playerName: body.playerName,
+    onProgress: (progress) => {
+      task.update({
+        current: progress.percent,
+        total: 100,
+        label: progress.label,
+        stage: progress.stage,
+        detail: progress.detail,
+      });
+      if (progress.stage !== lastStage) {
+        lastStage = progress.stage;
+        task.log(progress.label + (progress.detail ? ` · ${progress.detail}` : ''));
+      }
+    },
+  })
+    .then((launched) => {
+      task.update({ current: 100, total: 100, label: '游戏已启动', stage: 'done', detail: `pid ${launched.pid}` });
+      task.log(`游戏已启动，pid=${launched.pid}`);
+      task.done(launched);
+    })
+    .catch((err: unknown) => {
+      task.fail(err);
+    });
+
+  res.json({
+    taskId: task.id,
+    task: { ...task.info, progress: { ...task.info.progress } },
+  });
 });
 
 /** GET /versions/:id → LocalVersion + VersionDetail 字段 */
