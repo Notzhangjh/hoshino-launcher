@@ -311,6 +311,19 @@ function Write-Log([string]$Message) {
   $line = '[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
   Add-Content -LiteralPath $log -Value $line -Encoding UTF8
 }
+function Start-Launcher([string]$Path) {
+  # Start-Process can block for minutes while Windows scans a freshly replaced,
+  # unsigned 250 MB exe. Win32_Process.Create returns as soon as the process is
+  # created, so the helper can finish and release its files immediately.
+  try {
+    $created = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ('"' + $Path + '"') }
+    if ($created.ReturnValue -ne 0) { throw ('WMI returned ' + $created.ReturnValue) }
+    Write-Log "started $Path (pid $($created.ProcessId))"
+  } catch {
+    Write-Log ('WMI start failed: ' + $_.Exception.Message)
+    Start-Process -FilePath $Path -WorkingDirectory $InstallDir
+  }
+}
 try {
   Write-Log "waiting for launcher pid $ParentPid"
   $deadline = (Get-Date).AddMinutes(10)
@@ -336,7 +349,7 @@ try {
     $startExe = Join-Path $InstallDir 'Hoshino Launcher.exe'
     if (-not (Test-Path -LiteralPath $startExe)) { throw 'updated launcher exe not found' }
     Write-Log "starting $startExe"
-    Start-Process -FilePath $startExe -WorkingDirectory $InstallDir
+    Start-Launcher $startExe
   } else {
     if ([string]::IsNullOrWhiteSpace($TargetExe)) { throw 'target exe is empty' }
     Write-Log "replacing $TargetExe with $Asset"
@@ -351,14 +364,14 @@ try {
     }
     Remove-Item -LiteralPath $Asset -Force -ErrorAction SilentlyContinue
     Write-Log "starting $TargetExe"
-    Start-Process -FilePath $TargetExe -WorkingDirectory $InstallDir
+    Start-Launcher $TargetExe
   }
   Write-Log 'update finished'
 } catch {
   Write-Log ('update failed: ' + $_.Exception.Message)
   $fallback = Join-Path $InstallDir 'Hoshino Launcher.exe'
   if (Test-Path -LiteralPath $fallback) {
-    try { Start-Process -FilePath $fallback -WorkingDirectory $InstallDir } catch {}
+    try { Start-Launcher $fallback } catch {}
   }
   exit 1
 }
