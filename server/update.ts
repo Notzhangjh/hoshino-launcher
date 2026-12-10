@@ -267,8 +267,13 @@ export function startUpdateDownload(url: string, rawName: string): { taskId: str
         if (err instanceof Error && err.message.includes('网页而不是安装包')) throw err;
         /* HEAD 不被支持时继续，后面靠真实下载判断 */
       }
+      task.log('开始下载更新包，文件较大时可能需要几分钟');
       await downloadFile(url, dest, {
         force: true,
+        // 安装包动辄上百 MB，默认 60 秒会在大文件还差一截时超时；
+        // 给更新下载留足时间，只在长时间完全没有进展时才由用户取消。
+        timeoutMs: 30 * 60_000,
+        retries: 1,
         onProgress: (received, total) => {
           const percent = total > 0 ? Math.min(99, Math.floor((received / total) * 100)) : 0;
           task.update({ current: received, total: Math.max(total, 1), label: `下载更新 ${percent}%` });

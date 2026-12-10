@@ -10,8 +10,8 @@
 
 到 [Releases](https://github.com/Notzhangjh/hoshino-launcher/releases) 下载最新版：
 
-- `Hoshino.Launcher-0.2.5-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
-- `HoshinoLauncher-0.2.5-portable.exe`：单文件便携版，会释放到 `%TEMP%`
+- `Hoshino.Launcher-0.2.6-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
+- `HoshinoLauncher-0.2.6-portable.exe`：单文件便携版，会释放到 `%TEMP%`
 
 ![首页](screens/home.png)
 
@@ -76,10 +76,10 @@ npm start          # Electron 加载构建产物
 
 ```bash
 npm run package
-# 单文件自解压版：release/HoshinoLauncher-0.2.5-portable.exe（约 112 MB，未签名）
+# 单文件自解压版：release/HoshinoLauncher-0.2.6-portable.exe（约 112 MB，未签名）
 
 npx electron-builder --win zip --x64
-# 解压版：release/Hoshino Launcher-0.2.5-win.zip（约 162 MB）
+# 解压版：release/Hoshino Launcher-0.2.6-win.zip（约 162 MB）
 ```
 
 **推荐用 ZIP 版**：解压到任意目录，双击 `Hoshino Launcher.exe` 即可，不写临时目录、不会被 NSIS 的 `%TEMP%` 权限问题卡住。单文件便携版会先把约 400 MB 释放到 `%TEMP%`，如果 Temp 里有别的安装器留下的、当前用户无写权限的 `ns*.tmp` 目录，会报 `Error writing temporary file`；删掉那个目录（需要管理员）或直接用 ZIP 版。
@@ -174,6 +174,7 @@ scripts/     截图、图标渲染、Electron 启动包装
 - Quilt / NeoForge 只验证了元数据，没做完整安装回归；很老的 Forge 版本可能装不上。
 - 首次启动 26.x 等需要新 Java 的版本时，会从 Adoptium 自动下载约 90 MB 的 Temurin JRE 到 `data/java/`；网络受限时会启动失败，可手动把 JRE 放进该目录。
 - 更新源必须是 GitHub 仓库或 HTTPS 清单；GitHub Release 没有上传安装包时只能复制发布页链接。
+- 0.2.5 及更早版本下载更新只等 60 秒，遇到约 162 MB 的 ZIP 可能中途超时；首次升级到 0.2.6 请手动下载 ZIP 覆盖。0.2.6 起下载会等待 30 分钟。
 - 自动替换只支持可写的安装目录（解压版 / 便携版）；装在 `Program Files` 等只读目录时只显示下载页链接，需要手动替换。
 - 更新助手通过 Windows WMI 启动，避免跟随启动器进程一起退出；个别安全策略禁用 WMI 时会提示无法启动更新助手。
 - 还没有代码签名证书，SmartScreen 可能提示「未知发布者」；macOS / Linux 包也没打。
