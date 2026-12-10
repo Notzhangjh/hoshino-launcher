@@ -61,6 +61,7 @@ ipcMain.on('win:maximize', () => {
   else mainWindow.maximize();
 });
 ipcMain.on('win:close', () => mainWindow?.close());
+ipcMain.on('app:quit', () => app.quit());
 
 app.whenReady().then(async () => {
   if (app.isPackaged && !process.env.HOSHINO_DATA_DIR) {

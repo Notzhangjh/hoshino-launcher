@@ -10,8 +10,8 @@
 
 到 [Releases](https://github.com/Notzhangjh/hoshino-launcher/releases) 下载最新版：
 
-- `Hoshino.Launcher-0.2.4-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
-- `HoshinoLauncher-0.2.4-portable.exe`：单文件便携版，会释放到 `%TEMP%`
+- `Hoshino.Launcher-0.2.5-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
+- `HoshinoLauncher-0.2.5-portable.exe`：单文件便携版，会释放到 `%TEMP%`
 
 ![首页](screens/home.png)
 
@@ -38,7 +38,7 @@
 - **版本**：Mojang 版本清单 + Fabric / Forge / NeoForge / Quilt 加载器安装，原版与 Fabric / Forge 已在 1.20.1 实测安装并成功启动；natives、资源文件、版本隔离都已处理。启动前按版本 JSON 的 `javaVersion.majorVersion` 选择 Java，**缺少对应 Java（如 26.4 需要 Java 25）会自动从 Adoptium 下载 Temurin JRE 到 `data/java/`**，不再静默回退到旧版本。
 - **正版登录**：微软设备码登录（`microsoft.com/link` 输入 8 位代码），Xbox Live / XSTS / Minecraft Services 全链路已打通；令牌只存本机 `data/account.json`，启动时自动刷新并作为正版身份进入游戏，退出后回退离线账户。
 - **整合包**：本地导入 `.mrpack` / CurseForge 整合包 zip，自动识别 MC 版本与加载器、创建独立实例、安装内容；导入按钮在「下载中心 → 整合包」。
-- **更新**：默认检查 `Notzhangjh/hoshino-launcher` 的 Releases，也可以在设置里换成自己的 GitHub 仓库或 HTTPS 清单；支持检查、下载并拉起新版本安装包，启动时检查可关，失败不打扰。
+- **更新**：默认检查 `Notzhangjh/hoshino-launcher` 的 Releases，也可以在设置里换成自己的 GitHub 仓库或 HTTPS 清单；文件夹版下载 ZIP 到启动器目录下的 `updates/`，安装时由助手等待启动器退出、覆盖文件并重启；便携版下载并替换 exe。启动时检查可关，失败不打扰。
 - **内容**：Modrinth、CurseForge、MC百科三路搜索；模组依赖会递归安装（如 Iris 自动带上 Sodium）；光影和材质包复用同一套安装管线。
 - **实例**：按版本隔离的 mods / resourcepacks / shaderpacks，可启用、禁用、删除、打开目录。
 - **界面**：首页、游戏版本、下载中心（4 个内容 tab + 版本安装）、实例详情、设置；明暗主题 + 强调色，窗口无边框。
@@ -76,10 +76,10 @@ npm start          # Electron 加载构建产物
 
 ```bash
 npm run package
-# 单文件自解压版：release/HoshinoLauncher-0.2.4-portable.exe（约 112 MB，未签名）
+# 单文件自解压版：release/HoshinoLauncher-0.2.5-portable.exe（约 112 MB，未签名）
 
 npx electron-builder --win zip --x64
-# 解压版：release/Hoshino Launcher-0.2.4-win.zip（约 162 MB）
+# 解压版：release/Hoshino Launcher-0.2.5-win.zip（约 162 MB）
 ```
 
 **推荐用 ZIP 版**：解压到任意目录，双击 `Hoshino Launcher.exe` 即可，不写临时目录、不会被 NSIS 的 `%TEMP%` 权限问题卡住。单文件便携版会先把约 400 MB 释放到 `%TEMP%`，如果 Temp 里有别的安装器留下的、当前用户无写权限的 `ns*.tmp` 目录，会报 `Error writing temporary file`；删掉那个目录（需要管理员）或直接用 ZIP 版。
@@ -95,8 +95,15 @@ data/
   java/                             # 启动器托管的 Java
   logs/                             # 游戏日志
   account.json                      # 微软账号令牌（仅本机，勿分享）
-  updates/                          # 下载的启动器更新包
   settings.json
+```
+
+更新包优先放在启动器安装目录的 `updates/`（不可写时才回退到数据目录）：
+
+```
+<安装目录>/
+  Hoshino Launcher.exe
+  updates/                          # 下载的更新包 + apply-update.log
 ```
 
 ## 视觉
@@ -137,7 +144,7 @@ data/
 | POST | `/api/auth/logout` | 删除本地账号令牌 |
 | GET | `/api/update/check` | 检查启动器更新 |
 | POST | `/api/update/download` | 下载更新包（异步任务） |
-| POST | `/api/update/install` | 启动更新安装包 |
+| POST | `/api/update/install` | 启动更新助手，退出后替换并重启 |
 | GET | `/api/instances/:id/content` | 实例内容列表 |
 | POST | `/api/instances/:id/content/toggle` | 启用/禁用 |
 | DELETE | `/api/instances/:id/content/file` | 删除文件 |
@@ -167,6 +174,8 @@ scripts/     截图、图标渲染、Electron 启动包装
 - Quilt / NeoForge 只验证了元数据，没做完整安装回归；很老的 Forge 版本可能装不上。
 - 首次启动 26.x 等需要新 Java 的版本时，会从 Adoptium 自动下载约 90 MB 的 Temurin JRE 到 `data/java/`；网络受限时会启动失败，可手动把 JRE 放进该目录。
 - 更新源必须是 GitHub 仓库或 HTTPS 清单；GitHub Release 没有上传安装包时只能复制发布页链接。
+- 自动替换只支持可写的安装目录（解压版 / 便携版）；装在 `Program Files` 等只读目录时只显示下载页链接，需要手动替换。
+- 更新助手通过 Windows WMI 启动，避免跟随启动器进程一起退出；个别安全策略禁用 WMI 时会提示无法启动更新助手。
 - 还没有代码签名证书，SmartScreen 可能提示「未知发布者」；macOS / Linux 包也没打。
 - 单文件便携版依赖可写的 `%TEMP%` 解压约 400 MB；Temp 里有旧安装器留下的只读 `ns*.tmp` 时会报 `Error writing temporary file`，改用 ZIP 版即可。
 - 在受限的 Windows 会话（CI、部分远程桌面）里 Chromium 沙箱起不来时，用 `HOSHINO_NO_SANDBOX=1 npm start` 启动；日常桌面环境不需要。
@@ -181,6 +190,8 @@ scripts/     截图、图标渲染、Electron 启动包装
 | `HOSHINO_NO_SANDBOX` | `1` 时关闭 Chromium 沙箱（受限桌面用） |
 | `HOSHINO_MSA_CLIENT_ID` | 覆盖微软设备码登录的客户端 ID（默认用官方 Minecraft 客户端 ID） |
 | `HOSHINO_API` | 指定 Electron 加载的 API 地址 |
+| `HOSHINO_INSTALL_DIR` | 覆盖启动器安装目录（更新包与替换目标） |
+| `HOSHINO_UPDATE_MODE` | 覆盖更新模式：`zip` / `portable` / `dev` / `installed` |
 
 ## 界面截图脚本
 

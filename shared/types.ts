@@ -49,6 +49,8 @@ export interface MicrosoftLoginStatus {
   account?: AccountInfo;
 }
 
+export type UpdateInstallMode = 'zip' | 'portable' | 'dev' | 'installed';
+
 export interface UpdateInfo {
   configured: boolean;
   currentVersion: string;
@@ -58,6 +60,20 @@ export interface UpdateInfo {
   notes?: string;
   publishedAt?: string;
   assetName?: string;
+  /** How this launcher copy is deployed: folder/zip, portable exe, dev checkout, or read-only install. */
+  installMode?: UpdateInstallMode;
+  /** Directory the downloaded package will be written to (prefers the launcher folder). */
+  downloadDir?: string;
+}
+
+export interface UpdateInstallResult {
+  ok: boolean;
+  /** True when the launcher should quit and the helper will restart it. */
+  restarting: boolean;
+  mode: UpdateInstallMode;
+  installDir: string;
+  targetExe?: string;
+  message?: string;
 }
 
 export interface JavaInfo {

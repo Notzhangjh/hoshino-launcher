@@ -24,7 +24,7 @@ import { api, formatBytes, ApiError } from '../api';
 import { navigate } from '../router';
 import { ConfirmDialog, Field, PageHeader, Spinner, Tag } from '../components/ui';
 import { MicrosoftLoginModal } from '../components/MicrosoftLoginModal';
-import type { AccountInfo, JavaInfo, Settings, UpdateInfo } from '@shared/types';
+import type { AccountInfo, JavaInfo, Settings, UpdateInfo, UpdateInstallResult } from '@shared/types';
 
 type SectionKey = 'account' | 'game' | 'download' | 'appearance' | 'system';
 
@@ -101,6 +101,7 @@ export default function SettingsPage() {
   const [updateError, setUpdateError] = useState('');
   const [downloadingUpdate, setDownloadingUpdate] = useState(false);
   const [downloadedPath, setDownloadedPath] = useState('');
+  const [installingUpdate, setInstallingUpdate] = useState(false);
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
 
   const loadAccount = useCallback(async () => {
@@ -138,6 +139,7 @@ export default function SettingsPage() {
     setCheckingUpdate(true);
     setUpdateError('');
     setDownloadedPath('');
+    setInstallingUpdate(false);
     try {
       const info = await api.get<UpdateInfo>('/update/check');
       setUpdateInfo(info);
@@ -173,6 +175,7 @@ export default function SettingsPage() {
         if (task.state === 'error') throw new Error(task.error || '下载更新失败');
         if (task.state === 'cancelled') throw new Error('下载已取消');
       }
+      if (Date.now() >= deadline) throw new Error('下载超时，请检查网络后重试');
     } catch (e) {
       setUpdateError(e instanceof Error ? e.message : '下载更新失败');
     } finally {
@@ -181,12 +184,19 @@ export default function SettingsPage() {
   }
 
   async function runInstaller() {
-    if (!downloadedPath) return;
+    if (!downloadedPath || installingUpdate) return;
+    setInstallingUpdate(true);
+    setUpdateError('');
     try {
-      const res = await api.post<{ ok: boolean; launched: boolean }>('/update/install', { path: downloadedPath });
-      toast(res.launched ? '已启动安装程序，关闭启动器后完成更新' : '已在资源管理器中选中更新包', 'success');
+      const res = await api.post<UpdateInstallResult>('/update/install', { path: downloadedPath });
+      toast(res.message || '更新已准备，启动器将自动重启', 'success');
+      if (res.restarting && window.launcher?.quit) {
+        // Give the toast a moment to render, then let the helper wait for this process.
+        window.setTimeout(() => window.launcher?.quit?.(), 900);
+      }
     } catch (e) {
-      toast(e instanceof Error ? e.message : '无法启动安装程序', 'error');
+      setInstallingUpdate(false);
+      setUpdateError(e instanceof Error ? e.message : '无法安装更新');
     }
   }
 
@@ -224,6 +234,16 @@ export default function SettingsPage() {
     return EDITABLE_KEYS.some((k) => base[k] !== draft[k]);
   }, [settings, draft]);
   dirtyRef.current = dirty;
+
+  const canInstallUpdate = updateInfo?.installMode === 'zip' || updateInfo?.installMode === 'portable';
+  const updateModeText =
+    updateInfo?.installMode === 'portable'
+      ? '便携版 · 更新会替换当前 exe'
+      : updateInfo?.installMode === 'zip'
+        ? '文件夹版 · 就地替换启动器文件'
+        : updateInfo?.installMode === 'installed'
+          ? '只读目录 · 请解压到可写目录后再更新'
+          : '开发模式 · 不支持自动替换';
 
   function patch<K extends keyof Draft>(key: K, value: Draft[K]) {
     setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
@@ -692,7 +712,7 @@ export default function SettingsPage() {
                   {checkingUpdate ? <Spinner size={14} /> : <RefreshCw size={14} />}
                   {checkingUpdate ? '检查中…' : '检查更新'}
                 </button>
-                {updateInfo?.hasUpdate && updateInfo.url && updateInfo.assetName && !downloadedPath && (
+                {updateInfo?.hasUpdate && updateInfo.url && updateInfo.assetName && !downloadedPath && canInstallUpdate && (
                   <button className="btn primary" onClick={() => void downloadUpdate()} disabled={downloadingUpdate}>
                     {downloadingUpdate ? <Spinner size={14} /> : <Download size={14} />}
                     {downloadingUpdate ? '下载中…' : `下载 ${updateInfo.latestVersion}`}
@@ -711,9 +731,10 @@ export default function SettingsPage() {
                     复制下载页链接
                   </button>
                 )}
-                {downloadedPath && (
-                  <button className="btn primary" onClick={() => void runInstaller()}>
-                    <Download size={14} /> 运行安装包
+                {downloadedPath && canInstallUpdate && (
+                  <button className="btn primary" onClick={() => void runInstaller()} disabled={installingUpdate}>
+                    {installingUpdate ? <Spinner size={14} /> : <RotateCcw size={14} />}
+                    {installingUpdate ? '准备更新…' : '安装并重启'}
                   </button>
                 )}
               </div>
@@ -735,9 +756,24 @@ export default function SettingsPage() {
                   ) : (
                     <div className="muted-line" style={{ marginTop: 4 }}>已经是最新版本。</div>
                   )}
+                  <div className="muted" style={{ marginTop: 5, fontSize: 11.5 }}>
+                    {updateModeText}
+                    {updateInfo.downloadDir ? (
+                      <>
+                        {' '}· 更新包目录：
+                        <span className="mono" style={{ wordBreak: 'break-all' }}>{updateInfo.downloadDir}</span>
+                      </>
+                    ) : null}
+                  </div>
+                  {downloadedPath && (
+                    <div className="muted" style={{ marginTop: 4, fontSize: 11.5 }}>
+                      已下载：
+                      <span className="mono" style={{ wordBreak: 'break-all' }}>{downloadedPath}</span>
+                    </div>
+                  )}
                   {downloadingUpdate && (
                     <div className="muted-line" style={{ marginTop: 4 }}>
-                      更新包在「任务」里下载，完成后这里会出现「运行安装包」。
+                      更新包在「任务」里下载，完成后这里会出现「安装并重启」。
                     </div>
                   )}
                 </div>
