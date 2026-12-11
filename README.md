@@ -5,6 +5,8 @@
 > 非官方启动器，与 Mojang / Microsoft / 小鸟游星野无关。支持微软正版登录，未登录时自动使用离线账户。
 >
 > 仓库：<https://github.com/Notzhangjh/hoshino-launcher>
+>
+> 维护：Notzhangjh（GitHub: [@Notzhangjh](https://github.com/Notzhangjh)）
 
 ## 下载
 
