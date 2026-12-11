@@ -76,7 +76,7 @@ function elapsedText(startedAt: number, now: number): string {
 }
 
 export function LaunchScreenProvider({ children }: { children: ReactNode }) {
-  const { refreshVersions } = useApp();
+  const { refreshVersions, account } = useApp();
   const { tasks, logsFor, toast } = useTaskCenter();
   const [session, setSession] = useState<LaunchSession | null>(null);
   const sessionRef = useRef<LaunchSession | null>(null);
@@ -274,7 +274,8 @@ export function LaunchScreenProvider({ children }: { children: ReactNode }) {
                 LAUNCH SEQUENCE <span>·</span> {session.version.loader.toUpperCase()}
               </div>
               <h1>
-                {failed ? '启动遇到问题' : done ? '欢迎回来' : '正在启动'} <em>{session.version.id}</em>
+                {failed ? '启动遇到问题' : done ? '欢迎回来' : '正在启动'}{' '}
+                <em>{done ? account?.name || '冒险家' : session.version.id}</em>
               </h1>
               <div className="launch-vmeta">
                 Minecraft {session.version.gameVersion} · {loaderLabel(session.version.loader)}

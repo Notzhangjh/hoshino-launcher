@@ -12,8 +12,8 @@
 
 到 [Releases](https://github.com/Notzhangjh/hoshino-launcher/releases) 下载最新版：
 
-- `Hoshino.Launcher-0.2.7-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
-- `HoshinoLauncher-0.2.7-portable.exe`：单文件便携版，会释放到 `%TEMP%`
+- `Hoshino.Launcher-0.2.8-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
+- `HoshinoLauncher-0.2.8-portable.exe`：单文件便携版，会释放到 `%TEMP%`
 
 ![首页](screens/home.png)
 
@@ -21,9 +21,13 @@
 | --- | --- |
 | ![下载中心](screens/downloads.png) | ![实例管理](screens/instance.png) |
 
-| 设置 | 暗色模式 |
+| 多账户 | 切换账户 |
 | --- | --- |
-| ![设置](screens/settings.png) | ![暗色](screens/home-dark.png) |
+| ![多账户](screens/settings.png) | ![切换账户](screens/accounts-menu.png) |
+
+| 暗色模式 |
+| --- |
+| ![暗色](screens/home-dark.png) |
 
 | 整合包 | 微软登录 |
 | --- | --- |
@@ -38,7 +42,7 @@
 基础框架和第一条完整链路已经跑通：
 
 - **版本**：Mojang 版本清单 + Fabric / Forge / NeoForge / Quilt 加载器安装，原版与 Fabric / Forge 已在 1.20.1 实测安装并成功启动；natives、资源文件、版本隔离都已处理。启动前按版本 JSON 的 `javaVersion.majorVersion` 选择 Java，**缺少对应 Java（如 26.4 需要 Java 25）会自动从 Adoptium 下载 Temurin JRE 到 `data/java/`**，不再静默回退到旧版本。
-- **正版登录**：微软设备码登录（`microsoft.com/link` 输入 8 位代码），Xbox Live / XSTS / Minecraft Services 全链路已打通；令牌只存本机 `data/account.json`，启动时自动刷新并作为正版身份进入游戏，退出后回退离线账户。
+- **多账户**：微软正版登录（`microsoft.com/link` 输入 8 位代码）与任意数量离线账户并存；侧栏和设置页都能随时切换，当前身份同步到启动界面。令牌只存本机 `data/accounts.json`，启动时自动刷新；旧版 `data/account.json` 会自动迁移。
 - **整合包**：本地导入 `.mrpack` / CurseForge 整合包 zip，自动识别 MC 版本与加载器、创建独立实例、安装内容；导入按钮在「下载中心 → 整合包」。
 - **更新**：默认检查 `Notzhangjh/hoshino-launcher` 的 Releases，也可以在设置里换成自己的 GitHub 仓库或 HTTPS 清单；文件夹版下载 ZIP 到启动器目录下的 `updates/`，安装时由助手等待启动器退出、覆盖文件并重启；便携版下载并替换 exe。启动时检查可关，失败不打扰。
 - **内容**：Modrinth、CurseForge、MC百科三路搜索；模组依赖会递归安装（如 Iris 自动带上 Sodium）；光影和材质包复用同一套安装管线。
@@ -78,10 +82,10 @@ npm start          # Electron 加载构建产物
 
 ```bash
 npm run package
-# 单文件自解压版：release/HoshinoLauncher-0.2.7-portable.exe（约 112 MB，未签名）
+# 单文件自解压版：release/HoshinoLauncher-0.2.8-portable.exe（约 112 MB，未签名）
 
 npx electron-builder --win zip --x64
-# 解压版：release/Hoshino Launcher-0.2.7-win.zip（约 162 MB）
+# 解压版：release/Hoshino Launcher-0.2.8-win.zip（约 162 MB）
 ```
 
 **推荐用 ZIP 版**：解压到任意目录，双击 `Hoshino Launcher.exe` 即可，不写临时目录、不会被 NSIS 的 `%TEMP%` 权限问题卡住。单文件便携版会先把约 400 MB 释放到 `%TEMP%`，如果 Temp 里有别的安装器留下的、当前用户无写权限的 `ns*.tmp` 目录，会报 `Error writing temporary file`；删掉那个目录（需要管理员）或直接用 ZIP 版。
@@ -96,7 +100,8 @@ data/
   minecraft/libraries/ assets/      # 共享依赖与资源
   java/                             # 启动器托管的 Java
   logs/                             # 游戏日志
-  account.json                      # 微软账号令牌（仅本机，勿分享）
+  accounts.json                     # 多账户与当前账户（令牌仅本机，勿分享）
+  account.json.migrated             # 旧版单账户文件迁移后的备份
   settings.json
 ```
 
@@ -140,10 +145,14 @@ data/
 | GET | `/api/content/project` | 项目详情与文件 |
 | POST | `/api/content/install` | 安装内容（异步任务） |
 | POST | `/api/content/import` | 上传并导入本地整合包（字节流） |
-| GET | `/api/auth/account` | 当前微软账号（无则 null，不返回令牌） |
+| GET | `/api/auth/account` | 当前账号（兼容旧接口，无则 null，不返回令牌） |
+| GET | `/api/auth/accounts` | 已绑定账户列表与当前账户 id |
+| POST | `/api/auth/accounts/offline` | 创建并切换到离线账户 |
+| POST | `/api/auth/accounts/:id/switch` | 切换当前账户 |
+| DELETE | `/api/auth/accounts/:id` | 移除本地账户 |
 | POST | `/api/auth/microsoft/start` | 发起设备码登录 |
 | POST | `/api/auth/microsoft/poll` | 轮询登录结果 |
-| POST | `/api/auth/logout` | 删除本地账号令牌 |
+| POST | `/api/auth/logout` | 删除当前账户的本地令牌 |
 | GET | `/api/update/check` | 检查启动器更新 |
 | POST | `/api/update/download` | 下载更新包（异步任务） |
 | POST | `/api/update/install` | 启动更新助手，退出后替换并重启 |

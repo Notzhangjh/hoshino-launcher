@@ -20,6 +20,8 @@ import { markPlayed, resolveVersion } from './versionStore.js';
 export interface LaunchOptions {
   versionId: string;
   playerName?: string;
+  /** Launch as a specific stored account; omitted uses the active account. */
+  accountId?: string;
   /** Build and log the command line without starting java (used for tests). */
   dryRun?: boolean;
   /** Called from the real launch steps; used by the task-backed launch screen. */
@@ -246,7 +248,7 @@ export async function launchGame(options: LaunchOptions): Promise<LaunchedGame> 
   const resolvedVersion = resolveVersion(versionId);
   if (!resolvedVersion) throw new LaunchError(`版本 ${versionId} 未安装或版本文件缺失`);
   const { json } = resolvedVersion;
-  const auth = await getLaunchAuth(playerName);
+  const auth = await getLaunchAuth(playerName, options.accountId);
   report(
     12,
     'auth',

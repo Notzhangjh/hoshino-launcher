@@ -22,8 +22,8 @@ export const launcherApi = {
   installVersion: (req: InstallVersionRequest) => api.post<{ taskId: string }>('/versions/install', req),
   launchVersion: (versionId: string, playerName: string) =>
     api.post<LaunchedGame>('/versions/launch', { versionId, playerName }),
-  launchTask: (versionId: string, playerName?: string) =>
-    api.post<LaunchTaskResponse>('/versions/launch-task', { versionId, playerName }),
+  launchTask: (versionId: string, playerName?: string, accountId?: string) =>
+    api.post<LaunchTaskResponse>('/versions/launch-task', { versionId, playerName, accountId }),
   deleteVersion: (id: string) => api.del<{ ok: true }>(`/versions/${encodeURIComponent(id)}`),
   versionDetail: (id: string) => api.get<LocalVersion>(`/versions/${encodeURIComponent(id)}`),
 

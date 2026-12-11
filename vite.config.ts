@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
+const apiTarget = process.env.HOSHINO_API_TARGET || 'http://127.0.0.1:54321';
 
 export default defineConfig({
   plugins: [react()],
@@ -19,7 +20,7 @@ export default defineConfig({
     host: '127.0.0.1',
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:54321',
+        target: apiTarget,
         changeOrigin: false,
       },
     },
@@ -30,7 +31,7 @@ export default defineConfig({
     host: '127.0.0.1',
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:54321',
+        target: apiTarget,
         changeOrigin: false,
       },
     },

@@ -1,11 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from '../api';
-import type { AccountInfo, LocalVersion, Settings, SystemInfo } from '@shared/types';
+import type { AccountInfo, AccountList, LocalVersion, Settings, SystemInfo } from '@shared/types';
 
 interface AppContextValue {
   settings: Settings | null;
   system: SystemInfo | null;
   account: AccountInfo | null;
+  accounts: AccountInfo[];
+  activeAccountId: string | null;
+  switchAccount: (id: string) => Promise<void>;
   versions: LocalVersion[];
   loadingVersions: boolean;
   versionsError: string | null;
@@ -21,6 +24,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [system, setSystem] = useState<SystemInfo | null>(null);
   const [account, setAccount] = useState<AccountInfo | null>(null);
+  const [accounts, setAccounts] = useState<AccountInfo[]>([]);
+  const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
   const [versions, setVersions] = useState<LocalVersion[]>([]);
   const [loadingVersions, setLoadingVersions] = useState(true);
   const [versionsError, setVersionsError] = useState<string | null>(null);
@@ -35,12 +40,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const refreshAccount = useCallback(async () => {
     try {
-      const data = await api.get<{ account: AccountInfo | null }>('/auth/account');
-      setAccount(data.account ?? null);
+      const data = await api.get<AccountList>('/auth/accounts');
+      setAccounts(data.accounts ?? []);
+      setActiveAccountId(data.activeId ?? null);
+      setAccount(data.accounts?.find((item) => item.id === data.activeId) ?? data.accounts?.[0] ?? null);
     } catch {
-      /* ignore */
+      /* keep the previous account if the backend is temporarily unreachable */
     }
   }, []);
+
+  const switchAccount = useCallback(
+    async (id: string) => {
+      await api.post<{ account: AccountInfo }>(`/auth/accounts/${encodeURIComponent(id)}/switch`, {});
+      await refreshAccount();
+    },
+    [refreshAccount]
+  );
 
   const refreshVersions = useCallback(async () => {
     try {
@@ -78,6 +93,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       settings,
       system,
       account,
+      accounts,
+      activeAccountId,
+      switchAccount,
       versions,
       loadingVersions,
       versionsError,
@@ -86,7 +104,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       refreshAccount,
       saveSettings,
     }),
-    [settings, system, account, versions, loadingVersions, versionsError, refreshVersions, refreshSystem, refreshAccount, saveSettings]
+    [
+      settings,
+      system,
+      account,
+      accounts,
+      activeAccountId,
+      switchAccount,
+      versions,
+      loadingVersions,
+      versionsError,
+      refreshVersions,
+      refreshSystem,
+      refreshAccount,
+      saveSettings,
+    ]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

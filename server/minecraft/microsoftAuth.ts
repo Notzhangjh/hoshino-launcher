@@ -9,11 +9,23 @@
  *
  * 令牌只保存在本机，不通过 HTTP 接口返回给渲染层。
  */
-import fs from 'node:fs';
-import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { AccountInfo, MicrosoftLoginChallenge, MicrosoftLoginStatus } from '../../shared/types.js';
-import { DATA_DIR, ensureDir } from '../config.js';
+import {
+  activeAccountInfo,
+  addOfflineAccount,
+  dropMicrosoftAccount,
+  getAccountRecord,
+  getActiveAccountRecord,
+  listAccountInfos,
+  removeAccount,
+  removeActiveAccount,
+  setActiveAccount,
+  toAccountInfo,
+  updateAccountRecord,
+  upsertMicrosoftAccount,
+  type AccountRecord,
+} from './accounts.js';
 import { offlineAuth, type AuthSession } from './auth.js';
 
 /** Minecraft 官方启动器使用的 MSA 客户端 ID（可在设置里用环境变量覆盖）。 */
@@ -28,20 +40,7 @@ const XSTS_URL = 'https://xsts.auth.xboxlive.com/xsts/authorize';
 const MC_LOGIN_URL = 'https://api.minecraftservices.com/authentication/login_with_xbox';
 const MC_PROFILE_URL = 'https://api.minecraftservices.com/minecraft/profile';
 
-const ACCOUNT_FILE = path.join(DATA_DIR, 'account.json');
 const REQUEST_TIMEOUT = 15_000;
-
-interface StoredAccount {
-  version: 1;
-  name: string;
-  uuid: string;
-  accessToken: string;
-  refreshToken: string;
-  /** MSA access token 过期时间（ISO）。 */
-  expiresAt: string;
-  obtainedAt: string;
-  xuid?: string;
-}
 
 interface PendingSession {
   id: string;
@@ -79,8 +78,7 @@ export class AuthError extends Error {
 }
 
 const pending = new Map<string, PendingSession>();
-let storedCache: StoredAccount | null | undefined;
-let refreshLock: Promise<StoredAccount> | null = null;
+const refreshLocks = new Map<string, Promise<AccountRecord>>();
 
 function prunePending() {
   const now = Date.now();
@@ -172,62 +170,28 @@ async function getJson<T>(url: string, token: string): Promise<T> {
   }
 }
 
-function readStored(): StoredAccount | null {
-  if (storedCache !== undefined) return storedCache;
-  try {
-    const raw = JSON.parse(fs.readFileSync(ACCOUNT_FILE, 'utf8')) as Partial<StoredAccount>;
-    if (!raw.accessToken || !raw.refreshToken || !raw.name || !raw.uuid) {
-      storedCache = null;
-      return null;
-    }
-    storedCache = {
-      version: 1,
-      name: String(raw.name),
-      uuid: String(raw.uuid),
-      accessToken: String(raw.accessToken),
-      refreshToken: String(raw.refreshToken),
-      expiresAt: String(raw.expiresAt || new Date(Date.now() + 60 * 60 * 1000).toISOString()),
-      obtainedAt: String(raw.obtainedAt || new Date().toISOString()),
-      xuid: raw.xuid ? String(raw.xuid) : undefined,
-    };
-    return storedCache;
-  } catch {
-    storedCache = null;
-    return null;
-  }
+export function getStoredAccount(): AccountInfo | null {
+  return activeAccountInfo();
 }
 
-function writeStored(account: StoredAccount) {
-  ensureDir(path.dirname(ACCOUNT_FILE));
-  const tmp = `${ACCOUNT_FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(account, null, 2), { encoding: 'utf8', mode: 0o600 });
-  fs.renameSync(tmp, ACCOUNT_FILE);
-  storedCache = account;
+export function getAccounts(): { accounts: AccountInfo[]; activeId: string | null } {
+  return listAccountInfos();
 }
 
 export function clearAccount() {
-  storedCache = null;
-  try {
-    fs.rmSync(ACCOUNT_FILE, { force: true });
-  } catch {
-    /* ignore */
-  }
+  removeActiveAccount();
 }
 
-export function getStoredAccount(): AccountInfo | null {
-  const stored = readStored();
-  if (!stored) return null;
-  return toAccountInfo(stored);
+export function createOfflineAccount(name: string): AccountInfo {
+  return toAccountInfo(addOfflineAccount(name));
 }
 
-function toAccountInfo(stored: StoredAccount): AccountInfo {
-  return {
-    type: 'microsoft',
-    name: stored.name,
-    uuid: stored.uuid,
-    avatarUrl: `https://mc-heads.net/avatar/${stored.uuid}/64`,
-    expiresAt: stored.expiresAt,
-  };
+export function switchAccount(id: string): AccountInfo {
+  return toAccountInfo(setActiveAccount(id));
+}
+
+export function deleteAccount(id: string): void {
+  removeAccount(id);
 }
 
 async function exchangeXbox(msaAccessToken: string): Promise<{ accessToken: string; name: string; uuid: string; xuid?: string }> {
@@ -357,8 +321,7 @@ export async function pollMicrosoftLogin(id: string): Promise<MicrosoftLoginStat
 
   const profile = await exchangeXbox(token.access_token);
   const now = Date.now();
-  const stored: StoredAccount = {
-    version: 1,
+  const record = upsertMicrosoftAccount({
     name: profile.name,
     uuid: profile.uuid,
     accessToken: profile.accessToken,
@@ -366,66 +329,76 @@ export async function pollMicrosoftLogin(id: string): Promise<MicrosoftLoginStat
     expiresAt: new Date(now + Math.max(60, Number(token.expires_in) || 3600) * 1000).toISOString(),
     obtainedAt: new Date(now).toISOString(),
     xuid: profile.xuid,
-  };
-  writeStored(stored);
-  return { status: 'ok', account: toAccountInfo(stored) };
+  });
+  return { status: 'ok', account: toAccountInfo(record) };
 }
 
-async function refreshStored(stored: StoredAccount): Promise<StoredAccount> {
+async function refreshStored(record: AccountRecord): Promise<AccountRecord> {
+  if (!record.refreshToken) {
+    dropMicrosoftAccount(record.id);
+    throw new AuthError('正版登录已过期，请在设置里重新登录', 401, 'MSA_REFRESH');
+  }
   let token: TokenResponse;
   try {
     token = await postForm(TOKEN_URL, {
       client_id: CLIENT_ID,
-      refresh_token: stored.refreshToken,
+      refresh_token: record.refreshToken,
       grant_type: 'refresh_token',
       scope: SCOPE,
     });
   } catch (err) {
     if (err instanceof AuthError) {
-      clearAccount();
+      dropMicrosoftAccount(record.id);
       throw new AuthError('正版登录已过期，请在设置里重新登录', 401, 'MSA_REFRESH');
     }
     throw err;
   }
   if (!token.access_token || !token.refresh_token) {
-    clearAccount();
+    dropMicrosoftAccount(record.id);
     throw new AuthError('正版登录已过期，请在设置里重新登录', 401, 'MSA_REFRESH');
   }
   const profile = await exchangeXbox(token.access_token);
-  const next: StoredAccount = {
-    ...stored,
+  const next: AccountRecord = {
+    ...record,
     name: profile.name,
     uuid: profile.uuid,
     accessToken: profile.accessToken,
     refreshToken: token.refresh_token,
     expiresAt: new Date(Date.now() + Math.max(60, Number(token.expires_in) || 3600) * 1000).toISOString(),
-    xuid: profile.xuid ?? stored.xuid,
+    xuid: profile.xuid ?? record.xuid,
   };
-  writeStored(next);
-  return next;
+  return updateAccountRecord(next);
 }
 
-async function ensureFresh(stored: StoredAccount): Promise<StoredAccount> {
-  if (Date.parse(stored.expiresAt) - Date.now() > 120_000) return stored;
-  if (!refreshLock) {
-    refreshLock = refreshStored(stored).finally(() => {
-      refreshLock = null;
+async function ensureFresh(record: AccountRecord): Promise<AccountRecord> {
+  if (record.expiresAt && Date.parse(record.expiresAt) - Date.now() > 120_000) return record;
+  if (!refreshLocks.has(record.id)) {
+    const pending = refreshStored(record).finally(() => {
+      refreshLocks.delete(record.id);
     });
+    refreshLocks.set(record.id, pending);
   }
-  return refreshLock;
+  return refreshLocks.get(record.id)!;
 }
 
 /**
- * 启动游戏时取用账号：有正版账号就刷新并用正版，否则回退离线。
- * 正版账号失效时抛错，而不是静默用离线身份进服务器。
+ * 启动游戏时取用账号：指定账户优先，其次当前账户，最后回退离线。
+ * 正版令牌失效时抛错，而不是静默换离线身份进服务器。
  */
-export async function getLaunchAuth(playerName: string): Promise<AuthSession> {
-  const stored = readStored();
-  if (!stored) {
+export async function getLaunchAuth(playerName: string, accountId?: string): Promise<AuthSession> {
+  const record = accountId ? getAccountRecord(accountId) : getActiveAccountRecord();
+  if (!record) {
     const offline = offlineAuth(playerName);
     return { ...offline, userType: 'legacy' };
   }
-  const fresh = await ensureFresh(stored);
+  if (record.type === 'offline') {
+    const offline = offlineAuth(record.name);
+    return { ...offline, userType: 'legacy' };
+  }
+  const fresh = await ensureFresh(record);
+  if (!fresh.accessToken) {
+    throw new AuthError('正版登录已过期，请在设置里重新登录', 401, 'MSA_REFRESH');
+  }
   return {
     name: fresh.name,
     uuid: fresh.uuid,

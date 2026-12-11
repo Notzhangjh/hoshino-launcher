@@ -78,11 +78,17 @@ versionsRouter.post('/versions/install', (req: Request, res: Response) => {
 
 /** POST /versions/launch → LaunchedGame */
 versionsRouter.post('/versions/launch', async (req: Request, res: Response) => {
-  const body = (req.body ?? {}) as { versionId?: string; playerName?: string; dryRun?: boolean };
+  const body = (req.body ?? {}) as {
+    versionId?: string;
+    playerName?: string;
+    accountId?: string;
+    dryRun?: boolean;
+  };
   try {
     const launched = await launchGame({
       versionId: String(body.versionId ?? ''),
       playerName: body.playerName,
+      accountId: body.accountId,
       dryRun: Boolean(body.dryRun),
     });
     res.json(launched);
@@ -100,7 +106,7 @@ versionsRouter.post('/versions/launch', async (req: Request, res: Response) => {
  * Starts a game launch as a task so the launch screen can follow real stages.
  */
 versionsRouter.post('/versions/launch-task', (req: Request, res: Response) => {
-  const body = (req.body ?? {}) as { versionId?: string; playerName?: string };
+  const body = (req.body ?? {}) as { versionId?: string; playerName?: string; accountId?: string };
   const versionId = String(body.versionId ?? '').trim();
   if (!versionId) {
     res.status(400).json({ error: '缺少 versionId' });
@@ -115,6 +121,7 @@ versionsRouter.post('/versions/launch-task', (req: Request, res: Response) => {
   void launchGame({
     versionId,
     playerName: body.playerName,
+    accountId: body.accountId,
     onProgress: (progress) => {
       task.update({
         current: progress.percent,

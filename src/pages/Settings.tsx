@@ -10,11 +10,12 @@ import {
   Info,
   KeyRound,
   LogIn,
-  LogOut,
   Palette,
+  Plus,
   RefreshCw,
   RotateCcw,
   Save,
+  Trash2,
   User,
   type LucideIcon,
 } from 'lucide-react';
@@ -24,7 +25,7 @@ import { api, formatBytes, ApiError } from '../api';
 import { navigate } from '../router';
 import { ConfirmDialog, Field, PageHeader, Spinner, Tag } from '../components/ui';
 import { MicrosoftLoginModal } from '../components/MicrosoftLoginModal';
-import type { AccountInfo, JavaInfo, Settings, UpdateInfo, UpdateInstallResult } from '@shared/types';
+import type { AccountList, JavaInfo, Settings, UpdateInfo, UpdateInstallResult } from '@shared/types';
 
 type SectionKey = 'account' | 'game' | 'download' | 'appearance' | 'system';
 
@@ -79,7 +80,18 @@ function toDraft(s: Settings): Draft {
 }
 
 export default function SettingsPage() {
-  const { settings, system, saveSettings, refreshVersions, refreshSystem, refreshAccount } = useApp();
+  const {
+    settings,
+    system,
+    account,
+    accounts,
+    activeAccountId,
+    saveSettings,
+    refreshVersions,
+    refreshSystem,
+    refreshAccount,
+    switchAccount,
+  } = useApp();
   const { toast } = useTaskCenter();
 
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -91,11 +103,13 @@ export default function SettingsPage() {
   const [javaError, setJavaError] = useState('');
   const [activeSection, setActiveSection] = useState<SectionKey>('account');
   const [manualJava, setManualJava] = useState(false);
-  const [account, setAccount] = useState<AccountInfo | null>(null);
   const [accountLoading, setAccountLoading] = useState(true);
   const [loginOpen, setLoginOpen] = useState(false);
-  const [logoutOpen, setLogoutOpen] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
+  const [switchingAccount, setSwitchingAccount] = useState<string | null>(null);
+  const [offlineName, setOfflineName] = useState('');
+  const [addingOffline, setAddingOffline] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<string | null>(null);
+  const [removingAccount, setRemovingAccount] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateError, setUpdateError] = useState('');
@@ -104,34 +118,52 @@ export default function SettingsPage() {
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
 
-  const loadAccount = useCallback(async () => {
-    setAccountLoading(true);
-    try {
-      const data = await api.get<{ account: AccountInfo | null }>('/auth/account');
-      setAccount(data.account ?? null);
-    } catch {
-      setAccount(null);
-    } finally {
-      setAccountLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    void loadAccount();
-  }, [loadAccount]);
+    setAccountLoading(true);
+    void refreshAccount().finally(() => setAccountLoading(false));
+  }, [refreshAccount]);
 
-  async function logoutAccount() {
-    setLoggingOut(true);
+  async function chooseAccount(id: string) {
+    if (id === activeAccountId) return;
+    setSwitchingAccount(id);
     try {
-      await api.post('/auth/logout');
-      setAccount(null);
-      void refreshAccount();
-      setLogoutOpen(false);
-      toast('已退出正版账号，会以离线身份启动', 'success');
+      await switchAccount(id);
+      toast('已切换账户，下次启动使用这个身份', 'success');
     } catch (e) {
-      toast(e instanceof Error ? e.message : '退出失败', 'error');
+      toast(e instanceof Error ? e.message : '切换失败', 'error');
     } finally {
-      setLoggingOut(false);
+      setSwitchingAccount(null);
+    }
+  }
+
+  async function createOffline() {
+    const name = offlineName.trim();
+    if (!name) return;
+    setAddingOffline(true);
+    try {
+      await api.post<{ account: AccountList['accounts'][number] }>('/auth/accounts/offline', { name });
+      await refreshAccount();
+      setOfflineName('');
+      toast(`已创建离线账户 ${name}`, 'success');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '创建离线账户失败', 'error');
+    } finally {
+      setAddingOffline(false);
+    }
+  }
+
+  async function removeAccount() {
+    if (!removeTarget) return;
+    setRemovingAccount(true);
+    try {
+      await api.del(`/auth/accounts/${encodeURIComponent(removeTarget)}`);
+      await refreshAccount();
+      setRemoveTarget(null);
+      toast('账户已移除', 'success');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '移除失败', 'error');
+    } finally {
+      setRemovingAccount(false);
     }
   }
 
@@ -375,52 +407,90 @@ export default function SettingsPage() {
                 <div className="muted-line">
                   <Spinner size={15} /> 正在读取账号…
                 </div>
-              ) : account ? (
-                <div className="account-card">
-                  <img className="account-avatar" src={account.avatarUrl} alt="" />
-                  <div className="account-main">
-                    <div className="account-name">
-                      {account.name} <Tag color="green">微软正版</Tag>
-                    </div>
-                    <div className="account-meta mono">{account.uuid}</div>
-                  </div>
-                  <button className="btn ghost" onClick={() => setLogoutOpen(true)} disabled={loggingOut}>
-                    <LogOut size={14} /> 退出登录
-                  </button>
-                </div>
               ) : (
-                <div className="account-card account-offline">
-                  <span className="account-avatar account-avatar-offline">
-                    <User size={22} />
-                  </span>
-                  <div className="account-main">
-                    <div className="account-name">{draft.playerName || 'Steve'} <Tag>离线账户</Tag></div>
-                    <div className="account-meta">没有正版账号也能玩，联机时用这个名字</div>
+                <>
+                  <div className="account-list">
+                    {accounts.length === 0 && (
+                      <div className="account-empty">还没有账户。创建一个离线账户，或者登录微软正版。</div>
+                    )}
+                    {accounts.map((item) => {
+                      const current = item.id === activeAccountId;
+                      return (
+                        <div key={item.id} className={`account-card ${current ? 'account-card-active' : ''}`}>
+                          <span className="account-avatar">
+                            {item.avatarUrl ? <img src={item.avatarUrl} alt="" /> : <User size={22} />}
+                          </span>
+                          <div className="account-main">
+                            <div className="account-name">
+                              {item.name}
+                              {item.type === 'microsoft' ? <Tag color="green">微软正版</Tag> : <Tag>离线</Tag>}
+                              {current && <Tag color="orange">正在使用</Tag>}
+                            </div>
+                            <div className="account-meta mono">
+                              {item.type === 'microsoft' ? item.uuid : '离线账户 · 本地 UUID'}
+                            </div>
+                          </div>
+                          <div className="account-actions">
+                            {current ? (
+                              <span className="account-current"><Check size={14} /> 当前</span>
+                            ) : (
+                              <button
+                                className="btn ghost"
+                                onClick={() => void chooseAccount(item.id)}
+                                disabled={switchingAccount !== null}
+                              >
+                                {switchingAccount === item.id ? <Spinner size={13} /> : <LogIn size={14} />}
+                                使用
+                              </button>
+                            )}
+                            <button
+                              className="icon-btn danger-hover"
+                              title="移除账户"
+                              onClick={() => setRemoveTarget(item.id)}
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                  <button className="btn primary" onClick={() => setLoginOpen(true)}>
-                    <LogIn size={14} /> 微软正版登录
-                  </button>
-                </div>
-              )}
 
-              <Field label="玩家名" desc={account ? '正版账号的玩家名由微软档案决定' : '显示在游戏里的名字，离线模式下随便取'}>
-                <input
-                  className="input"
-                  value={account ? account.name : draft.playerName}
-                  maxLength={16}
-                  placeholder="Steve"
-                  disabled={!!account}
-                  onChange={(e) => patch('playerName', e.target.value)}
-                />
-              </Field>
-              <div className="settings-note">
-                <Info size={14} />
-                <span>
-                  {account
-                    ? '已登录微软正版：启动游戏会使用正版身份，联机服务器会认可你的账号。'
-                    : '现在是离线登录：不需要账号密码，和朋友联机时用同一个名字就认得出来。也可以登录微软正版账号。'}
-                </span>
-              </div>
+                  <div className="account-add">
+                    <div className="account-add-offline">
+                      <input
+                        className="input"
+                        value={offlineName}
+                        maxLength={16}
+                        placeholder="新离线账户名，如 Steve"
+                        onChange={(e) => setOfflineName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void createOffline();
+                        }}
+                      />
+                      <button
+                        className="btn"
+                        onClick={() => void createOffline()}
+                        disabled={addingOffline || !offlineName.trim()}
+                      >
+                        {addingOffline ? <Spinner size={13} /> : <Plus size={14} />}
+                        创建离线账户
+                      </button>
+                    </div>
+                    <button className="btn primary" onClick={() => setLoginOpen(true)}>
+                      <LogIn size={14} /> 登录微软正版
+                    </button>
+                  </div>
+
+                  <div className="settings-note">
+                    <Info size={14} />
+                    <span>
+                      当前启动身份：{account ? `${account.name}（${account.type === 'microsoft' ? '微软正版' : '离线'}）` : '未选择'}
+                      。切换账户后，下次启动游戏就会使用新身份；正版账户的玩家名由微软档案决定。
+                    </span>
+                  </div>
+                </>
+              )}
             </section>
 
             <section
@@ -808,21 +878,20 @@ export default function SettingsPage() {
       />
 
       <ConfirmDialog
-        open={logoutOpen}
-        title="退出微软正版账号？"
-        sub="退出后启动游戏会改回离线身份；本地账号令牌会被删除，存档和版本不受影响。"
-        confirmText="退出登录"
+        open={removeTarget !== null}
+        title="移除这个账户？"
+        sub="只会删除本机保存的登录令牌或离线档案，不会影响游戏存档、版本文件和微软账号本身。移除正在使用的账户后会自动切换到下一个账户。"
+        confirmText="移除"
         danger
-        busy={loggingOut}
-        onConfirm={() => void logoutAccount()}
-        onClose={() => setLogoutOpen(false)}
+        busy={removingAccount}
+        onConfirm={() => void removeAccount()}
+        onClose={() => setRemoveTarget(null)}
       />
 
       <MicrosoftLoginModal
         open={loginOpen}
         onClose={() => setLoginOpen(false)}
         onSuccess={(next) => {
-          setAccount(next);
           void refreshAccount();
           setLoginOpen(false);
           toast(`已登录微软账号 ${next.name}`, 'success');

@@ -28,12 +28,19 @@ export interface Settings {
 }
 
 export interface AccountInfo {
+  /** Stable local id: `microsoft:<uuid>` or `offline:<uuid>`. */
+  id: string;
   type: 'microsoft' | 'offline';
   name: string;
   uuid: string;
   avatarUrl?: string;
   /** 正版令牌到期时间（ISO），离线账户为空。 */
   expiresAt?: string;
+}
+
+export interface AccountList {
+  accounts: AccountInfo[];
+  activeId: string | null;
 }
 
 export interface MicrosoftLoginChallenge {
