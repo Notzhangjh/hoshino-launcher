@@ -20,6 +20,8 @@ export interface Settings {
   themeColor: string;
   themeMode: 'light' | 'dark';
   versionIsolation: boolean;
+  /** Check and complete missing game files before every launch (PCL2-style). */
+  autoRepairFiles: boolean;
   language: 'zh-CN';
   /** GitHub「owner/repo」或返回更新清单 JSON 的地址；空表示不检查更新。 */
   updateFeed: string;

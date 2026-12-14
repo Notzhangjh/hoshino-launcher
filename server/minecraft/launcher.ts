@@ -14,6 +14,7 @@ import { getLaunchAuth } from './microsoftAuth.js';
 import { JavaMissingError } from './java.js';
 import { ensureJava } from './javaRuntime.js';
 import { extractNatives } from './natives.js';
+import { checkGameFiles } from './fileCheck.js';
 import { classpathLibraries, formatArguments, resolveLibraries, type VersionJson } from './versionJson.js';
 import { markPlayed, resolveVersion } from './versionStore.js';
 
@@ -293,7 +294,29 @@ export async function launchGame(options: LaunchOptions): Promise<LaunchedGame> 
 
   let args: string[] = [];
   try {
-    report(62, 'files', '正在整理运行环境', '检查 natives、依赖库与游戏目录');
+    if (!options.dryRun && settings.autoRepairFiles !== false) {
+      report(62, 'files', '正在检查游戏文件', '和 PCL2 一样，启动前自动补全缺失文件');
+      try {
+        const result = await checkGameFiles(versionId, {
+          full: false,
+          onProgress: (progress) => {
+            const percent = 62 + (Math.max(0, Math.min(100, progress.percent)) / 100) * 20;
+            report(percent, 'files', progress.label, progress.detail);
+          },
+        });
+        if (result.downloaded > 0) {
+          log(`[Hoshino Launcher] 启动前补全了 ${result.downloaded} 个缺失文件`);
+          report(82, 'files', `已补全 ${result.downloaded} 个游戏文件`, '正在整理运行环境');
+        } else {
+          report(82, 'files', '游戏文件完整', `已检查 ${result.checked} 个文件`);
+        }
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        throw new LaunchError(`游戏文件补全失败：${detail}`);
+      }
+    } else {
+      report(62, 'files', '正在整理运行环境', '检查 natives、依赖库与游戏目录');
+    }
     const built = buildLaunchCommand(json, versionId, settings, auth, java, paths, log);
     args = built.args;
     // built.logFileArgs mirrors args; kept for readability of the log header.

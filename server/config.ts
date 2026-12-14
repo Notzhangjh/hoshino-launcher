@@ -35,6 +35,7 @@ export function defaultSettings(): Settings {
     themeColor: '#C2547C',
     themeMode: 'light',
     versionIsolation: true,
+    autoRepairFiles: true,
     language: 'zh-CN',
     updateFeed: 'Notzhangjh/hoshino-launcher',
     autoCheckUpdate: true,

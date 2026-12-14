@@ -28,6 +28,7 @@ systemRouter.put('/settings', (req, res) => {
     'themeColor',
     'themeMode',
     'versionIsolation',
+    'autoRepairFiles',
     'language',
     'updateFeed',
     'autoCheckUpdate',
@@ -43,6 +44,7 @@ systemRouter.put('/settings', (req, res) => {
   if (clean.playerName !== undefined) {
     clean.playerName = String(clean.playerName).trim().slice(0, 16) || 'Steve';
   }
+  if (clean.autoRepairFiles !== undefined) clean.autoRepairFiles = Boolean(clean.autoRepairFiles);
   if (clean.downloadSource && !['auto', 'official', 'bmclapi'].includes(clean.downloadSource)) {
     clean.downloadSource = 'auto';
   }

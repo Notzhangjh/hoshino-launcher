@@ -52,6 +52,7 @@ const EDITABLE_KEYS = [
   'javaPath',
   'jvmArgs',
   'versionIsolation',
+  'autoRepairFiles',
   'downloadSource',
   'cfApiKey',
   'themeMode',
@@ -70,6 +71,7 @@ function toDraft(s: Settings): Draft {
     javaPath: s.javaPath,
     jvmArgs: s.jvmArgs,
     versionIsolation: s.versionIsolation,
+    autoRepairFiles: s.autoRepairFiles ?? true,
     downloadSource: s.downloadSource,
     cfApiKey: s.cfApiKey,
     themeMode: s.themeMode,
@@ -601,6 +603,17 @@ export default function SettingsPage() {
                   className={`switch ${draft.versionIsolation ? 'on' : ''}`}
                   onClick={() => patch('versionIsolation', !draft.versionIsolation)}
                   aria-pressed={draft.versionIsolation}
+                />
+              </Field>
+
+              <Field
+                label="启动前补全文件"
+                desc="开始游戏前检查主 jar、依赖库和资源，缺什么补什么；完整校验可在版本页手动点「补全文件」"
+              >
+                <button
+                  className={`switch ${draft.autoRepairFiles ? 'on' : ''}`}
+                  onClick={() => patch('autoRepairFiles', !draft.autoRepairFiles)}
+                  aria-pressed={draft.autoRepairFiles}
                 />
               </Field>
             </section>

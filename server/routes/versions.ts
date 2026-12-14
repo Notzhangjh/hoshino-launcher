@@ -8,6 +8,7 @@ import { getLoaderOptions, isLoaderType } from '../minecraft/loaders.js';
 import { getRemoteVersions } from '../minecraft/mojang.js';
 import { startInstall } from '../minecraft/installer.js';
 import { LaunchError, launchGame } from '../minecraft/launcher.js';
+import { startGameFileRepair } from '../minecraft/fileCheck.js';
 import { createTask } from '../events.js';
 import {
   deleteLocalVersion,
@@ -149,6 +150,20 @@ versionsRouter.post('/versions/launch-task', (req: Request, res: Response) => {
     taskId: task.id,
     task: { ...task.info, progress: { ...task.info.progress } },
   });
+});
+
+/**
+ * POST /versions/:id/repair → { taskId }
+ * Full file check: hash libraries/assets and refresh the asset index.
+ */
+versionsRouter.post('/versions/:id/repair', (req: Request, res: Response) => {
+  const versionId = String(req.params.id ?? '');
+  const full = req.body?.full !== false;
+  try {
+    res.json(startGameFileRepair(versionId, full));
+  } catch (err) {
+    sendError(res, err, 400);
+  }
 });
 
 /** GET /versions/:id → LocalVersion + VersionDetail 字段 */

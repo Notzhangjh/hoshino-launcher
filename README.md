@@ -12,8 +12,8 @@
 
 到 [Releases](https://github.com/Notzhangjh/hoshino-launcher/releases) 下载最新版：
 
-- `Hoshino.Launcher-0.2.8-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
-- `HoshinoLauncher-0.2.8-portable.exe`：单文件便携版，会释放到 `%TEMP%`
+- `Hoshino.Launcher-0.2.9-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
+- `HoshinoLauncher-0.2.9-portable.exe`：单文件便携版，会释放到 `%TEMP%`
 
 ![首页](screens/home.png)
 
@@ -37,11 +37,16 @@
 | --- | --- |
 | ![启动](screens/launch-46.png) | ![启动失败](screens/launch-error.png) |
 
+| 文件补全 | 实例补全 |
+| --- | --- |
+| ![文件补全](screens/repair-versions.png) | ![实例补全](screens/repair-instance.png) |
+
 ## 当前进度
 
 基础框架和第一条完整链路已经跑通：
 
 - **版本**：Mojang 版本清单 + Fabric / Forge / NeoForge / Quilt 加载器安装，原版与 Fabric / Forge 已在 1.20.1 实测安装并成功启动；natives、资源文件、版本隔离都已处理。启动前按版本 JSON 的 `javaVersion.majorVersion` 选择 Java，**缺少对应 Java（如 26.4 需要 Java 25）会自动从 Adoptium 下载 Temurin JRE 到 `data/java/`**，不再静默回退到旧版本。
+- **文件补全**：启动前快速检查主 jar、依赖库与资源文件，缺什么补什么；版本页的「补全文件」会做一次完整校验（含 SHA1 和资源索引重建），进度显示在右下角任务托盘。启动前检查可在设置里关闭。
 - **多账户**：微软正版登录（`microsoft.com/link` 输入 8 位代码）与任意数量离线账户并存；侧栏和设置页都能随时切换，当前身份同步到启动界面。令牌只存本机 `data/accounts.json`，启动时自动刷新；旧版 `data/account.json` 会自动迁移。
 - **整合包**：本地导入 `.mrpack` / CurseForge 整合包 zip，自动识别 MC 版本与加载器、创建独立实例、安装内容；导入按钮在「下载中心 → 整合包」。
 - **更新**：默认检查 `Notzhangjh/hoshino-launcher` 的 Releases，也可以在设置里换成自己的 GitHub 仓库或 HTTPS 清单；文件夹版下载 ZIP 到启动器目录下的 `updates/`，安装时由助手等待启动器退出、覆盖文件并重启；便携版下载并替换 exe。启动时检查可关，失败不打扰。
@@ -82,10 +87,10 @@ npm start          # Electron 加载构建产物
 
 ```bash
 npm run package
-# 单文件自解压版：release/HoshinoLauncher-0.2.8-portable.exe（约 112 MB，未签名）
+# 单文件自解压版：release/HoshinoLauncher-0.2.9-portable.exe（约 112 MB，未签名）
 
 npx electron-builder --win zip --x64
-# 解压版：release/Hoshino Launcher-0.2.8-win.zip（约 162 MB）
+# 解压版：release/Hoshino Launcher-0.2.9-win.zip（约 162 MB）
 ```
 
 **推荐用 ZIP 版**：解压到任意目录，双击 `Hoshino Launcher.exe` 即可，不写临时目录、不会被 NSIS 的 `%TEMP%` 权限问题卡住。单文件便携版会先把约 400 MB 释放到 `%TEMP%`，如果 Temp 里有别的安装器留下的、当前用户无写权限的 `ns*.tmp` 目录，会报 `Error writing temporary file`；删掉那个目录（需要管理员）或直接用 ZIP 版。
@@ -139,6 +144,7 @@ data/
 | POST | `/api/versions/install` | 安装版本（异步任务） |
 | POST | `/api/versions/launch` | 启动游戏（同步，兼容旧接口） |
 | POST | `/api/versions/launch-task` | 启动游戏并返回任务 id（启动过场用） |
+| POST | `/api/versions/:id/repair` | 后台补全版本文件（默认完整校验） |
 | GET | `/api/tasks/:id` | 读取任务进度（启动过场轮询兜底） |
 | DELETE | `/api/versions/:id` | 删除版本 |
 | GET | `/api/content/search` | 搜索模组/光影/材质/整合包 |

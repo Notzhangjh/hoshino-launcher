@@ -43,7 +43,7 @@ export function TaskCenterProvider({ children }: { children: ReactNode }) {
         return next;
       });
       if (notify && task.state === 'error') toast(task.error || `${task.title} 失败`, 'error');
-      if (notify && task.state === 'done' && (task.kind === 'install' || task.kind === 'launch')) {
+      if (notify && task.state === 'done' && (task.kind === 'install' || task.kind === 'launch' || task.kind === 'repair')) {
         toast(`${task.title} 完成`, 'success');
       }
       if (task.state !== 'running' && notify) {

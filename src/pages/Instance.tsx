@@ -9,6 +9,7 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Wrench,
 } from 'lucide-react';
 import { useApp } from '../state/AppContext';
 import { useLaunchScreen } from '../state/LaunchScreen';
@@ -175,6 +176,7 @@ function InstanceDetail({ id }: { id: string }) {
   const [error, setError] = useState('');
   const [busyFile, setBusyFile] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
+  const [repairing, setRepairing] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<{ entry: LocalContentEntry; kind: InstanceTab } | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -250,6 +252,19 @@ function InstanceDetail({ id }: { id: string }) {
   async function launch() {
     if (!version) return;
     await start(version);
+  }
+
+  async function repairFiles() {
+    if (!version || repairing) return;
+    setRepairing(true);
+    try {
+      await launcherApi.repairVersion(version.id, true);
+      toast(`正在补全 ${version.id} 的文件，进度见右下角`, 'info');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '补全失败', 'error');
+    } finally {
+      setRepairing(false);
+    }
   }
 
   if (!version) {
@@ -330,6 +345,10 @@ function InstanceDetail({ id }: { id: string }) {
           </div>
         </div>
         <div className="instance-actions">
+          <button className="btn" onClick={() => void repairFiles()} disabled={repairing}>
+            {repairing ? <Spinner size={14} /> : <Wrench size={15} />}
+            补全文件
+          </button>
           <button
             className="btn"
             onClick={() => {

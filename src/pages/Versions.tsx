@@ -7,6 +7,7 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  Wrench,
 } from 'lucide-react';
 import { useApp } from '../state/AppContext';
 import { useLaunchScreen } from '../state/LaunchScreen';
@@ -36,6 +37,7 @@ export default function Versions() {
   const [filter, setFilter] = useState('');
   const [deleting, setDeleting] = useState<LocalVersion | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [repairingId, setRepairingId] = useState('');
 
   const [remote, setRemote] = useState<RemoteVersion[] | null>(null);
   const [remoteError, setRemoteError] = useState('');
@@ -127,6 +129,19 @@ export default function Versions() {
 
   async function launch(v: LocalVersion) {
     await start(v);
+  }
+
+  async function repair(v: LocalVersion) {
+    if (repairingId) return;
+    setRepairingId(v.id);
+    try {
+      await launcherApi.repairVersion(v.id, true);
+      toast(`正在补全 ${v.id} 的文件，进度见右下角`, 'info');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '补全失败', 'error');
+    } finally {
+      setRepairingId('');
+    }
   }
 
   async function confirmDelete() {
@@ -233,6 +248,17 @@ export default function Versions() {
                         }}
                       >
                         <Boxes size={16} />
+                      </button>
+                      <button
+                        className="icon-btn"
+                        title="补全文件（完整校验）"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void repair(v);
+                        }}
+                        disabled={!!repairingId}
+                      >
+                        {repairingId === v.id ? <Spinner size={15} /> : <Wrench size={16} />}
                       </button>
                       <button
                         className="icon-btn"
