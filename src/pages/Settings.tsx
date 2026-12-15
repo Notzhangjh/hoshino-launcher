@@ -25,6 +25,7 @@ import { api, formatBytes, ApiError } from '../api';
 import { navigate } from '../router';
 import { ConfirmDialog, Field, PageHeader, Spinner, Tag } from '../components/ui';
 import { MicrosoftLoginModal } from '../components/MicrosoftLoginModal';
+import { CurseForgeConnect } from '../components/CurseForgeConnect';
 import type { AccountList, JavaInfo, Settings, UpdateInfo, UpdateInstallResult } from '@shared/types';
 
 type SectionKey = 'account' | 'game' | 'download' | 'appearance' | 'system';
@@ -113,6 +114,7 @@ export default function SettingsPage() {
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
   const [removingAccount, setRemovingAccount] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [cfOpen, setCfOpen] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateError, setUpdateError] = useState('');
   const [downloadingUpdate, setDownloadingUpdate] = useState(false);
@@ -643,28 +645,18 @@ export default function SettingsPage() {
               </Field>
 
               <Field
-                label="CurseForge API Key"
-                desc="不填也能用 Modrinth 和 MC百科；填了才能搜索 CurseForge"
+                label="CurseForge"
+                desc="连接 CurseForge 后可以搜索、查看版本并直接下载模组和整合包"
               >
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6, width: '100%', minWidth: 0 }}>
-                  <div className="row gap-8" style={{ width: '100%', minWidth: 0 }}>
-                    <input
-                      className="input"
-                      style={{ flex: 1, maxWidth: 420, minWidth: 0 }}
-                      type="password"
-                      autoComplete="off"
-                      placeholder="留空表示不用 CurseForge"
-                      value={draft.cfApiKey}
-                      onChange={(e) => patch('cfApiKey', e.target.value)}
-                    />
-                    {draft.cfApiKey ? <Tag color="green">已填写</Tag> : <Tag>未填写</Tag>}
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8, width: '100%', minWidth: 0 }}>
+                  <div className="row gap-8" style={{ minWidth: 0, flexWrap: 'wrap' }}>
+                    <button className="btn" onClick={() => setCfOpen(true)}>
+                      <KeyRound size={14} /> {settings?.cfApiKey?.trim() ? '管理 CurseForge 连接' : '连接 CurseForge'}
+                    </button>
+                    {settings?.cfApiKey?.trim() ? <Tag color="green">已配置</Tag> : <Tag>未连接</Tag>}
                   </div>
-                  <div className="muted" style={{ fontSize: 11.5 }}>
-                    Key 只存在本机，用来帮你搜 CurseForge 上的整合包和模组。去{' '}
-                    <a href="https://console.curseforge.com/" target="_blank" rel="noreferrer">
-                      console.curseforge.com
-                    </a>{' '}
-                    申请一个就行。
+                  <div className="muted" style={{ fontSize: 11.5, lineHeight: 1.65 }}>
+                    API Key 只保存在本机。没有 Key 时，也可以在下载中心粘贴 CurseForge 项目链接下载。
                   </div>
                 </div>
               </Field>
@@ -909,6 +901,12 @@ export default function SettingsPage() {
           setLoginOpen(false);
           toast(`已登录微软账号 ${next.name}`, 'success');
         }}
+      />
+
+      <CurseForgeConnect
+        open={cfOpen}
+        onClose={() => setCfOpen(false)}
+        onChanged={(key) => setDraft((d) => (d ? { ...d, cfApiKey: key } : d))}
       />
     </div>
   );

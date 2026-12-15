@@ -129,7 +129,7 @@ export default function Sidebar() {
       </div>
 
       <div className="sidebar-foot">
-        <span>v{system?.appVersion || '0.2.9'}</span>
+        <span>v{system?.appVersion || '0.3.0'}</span>
         <span>·</span>
         <span>非官方启动器</span>
       </div>

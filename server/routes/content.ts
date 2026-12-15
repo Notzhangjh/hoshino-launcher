@@ -6,7 +6,7 @@ import type { ContentSearchQuery, ContentSearchResult, ContentSource, ContentTyp
 import { DATA_DIR, ensureDir, versionJsonPath } from '../config.js';
 import { TaskCancelledError, createTask } from '../events.js';
 import { modrinthProject, modrinthSearch } from '../content/modrinth.js';
-import { curseforgeProject, curseforgeSearch } from '../content/curseforge.js';
+import { curseforgeProject, curseforgeSearch, testCurseForgeKey } from '../content/curseforge.js';
 import { mcmodProject, mcmodSearch } from '../content/mcmod.js';
 import { installContent } from '../content/install.js';
 import { startModpackImport } from '../content/modpackImport.js';
@@ -105,6 +105,11 @@ contentRouter.get('/content/search', async (req, res) => {
     // Search failures stay HTTP 200 so the UI can render the message next to an empty list.
     res.json({ hits: [], offset: 0, limit: 20, total: 0, source, error: e instanceof Error ? e.message : String(e) });
   }
+});
+
+contentRouter.post('/content/curseforge/test', async (req, res) => {
+  const apiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey : undefined;
+  res.json(await testCurseForgeKey(apiKey));
 });
 
 contentRouter.get('/content/project', async (req, res) => {

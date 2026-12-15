@@ -12,8 +12,8 @@
 
 到 [Releases](https://github.com/Notzhangjh/hoshino-launcher/releases) 下载最新版：
 
-- `Hoshino.Launcher-0.2.9-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
-- `HoshinoLauncher-0.2.9-portable.exe`：单文件便携版，会释放到 `%TEMP%`
+- `Hoshino.Launcher-0.3.0-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
+- `HoshinoLauncher-0.3.0-portable.exe`：单文件便携版，会释放到 `%TEMP%`
 
 ![首页](screens/home.png)
 
@@ -41,6 +41,10 @@
 | --- | --- |
 | ![文件补全](screens/repair-versions.png) | ![实例补全](screens/repair-instance.png) |
 
+| CurseForge 连接 | CurseForge 版本匹配 |
+| --- | --- |
+| ![CurseForge 连接](screens/cf-connect-modal.png) | ![CurseForge 版本匹配](screens/cf-project-detail.png) |
+
 ## 当前进度
 
 基础框架和第一条完整链路已经跑通：
@@ -51,6 +55,7 @@
 - **整合包**：本地导入 `.mrpack` / CurseForge 整合包 zip，自动识别 MC 版本与加载器、创建独立实例、安装内容；导入按钮在「下载中心 → 整合包」。
 - **更新**：默认检查 `Notzhangjh/hoshino-launcher` 的 Releases，也可以在设置里换成自己的 GitHub 仓库或 HTTPS 清单；文件夹版下载 ZIP 到启动器目录下的 `updates/`，安装时由助手等待启动器退出、覆盖文件并重启；便携版下载并替换 exe。启动时检查可关，失败不打扰。
 - **内容**：Modrinth、CurseForge、MC百科三路搜索；模组依赖会递归安装（如 Iris 自动带上 Sodium）；光影和材质包复用同一套安装管线。
+- **CurseForge**：设置 → 下载或下载中心右上角可连接 CurseForge（粘贴自己的免费 API Key，先测试再保存）；没有 Key 时也能粘贴项目链接或精确 slug 打开项目并直接下载。打开项目后会按当前实例的 MC 版本和加载器自动选中匹配文件，匹配项排在列表最前面并标记「匹配」。
 - **实例**：按版本隔离的 mods / resourcepacks / shaderpacks，可启用、禁用、删除、打开目录。
 - **界面**：首页、游戏版本、下载中心（4 个内容 tab + 版本安装）、实例详情、设置；明暗主题 + 强调色，窗口无边框。
 - **启动过场**：每个版本启动时进入全屏「轨道方块」界面，实时显示版本 / 账户 / Java / 依赖 / 进程 / 窗口六个阶段、百分比、当前日志和耗时；Java 自动下载的真实进度也在其中，失败可直接重试，按 Esc 收起后启动继续在后台进行。
@@ -87,10 +92,10 @@ npm start          # Electron 加载构建产物
 
 ```bash
 npm run package
-# 单文件自解压版：release/HoshinoLauncher-0.2.9-portable.exe（约 112 MB，未签名）
+# 单文件自解压版：release/HoshinoLauncher-0.3.0-portable.exe（约 112 MB，未签名）
 
 npx electron-builder --win zip --x64
-# 解压版：release/Hoshino Launcher-0.2.9-win.zip（约 162 MB）
+# 解压版：release/Hoshino Launcher-0.3.0-win.zip（约 162 MB）
 ```
 
 **推荐用 ZIP 版**：解压到任意目录，双击 `Hoshino Launcher.exe` 即可，不写临时目录、不会被 NSIS 的 `%TEMP%` 权限问题卡住。单文件便携版会先把约 400 MB 释放到 `%TEMP%`，如果 Temp 里有别的安装器留下的、当前用户无写权限的 `ns*.tmp` 目录，会报 `Error writing temporary file`；删掉那个目录（需要管理员）或直接用 ZIP 版。
@@ -150,6 +155,7 @@ data/
 | GET | `/api/content/search` | 搜索模组/光影/材质/整合包 |
 | GET | `/api/content/project` | 项目详情与文件 |
 | POST | `/api/content/install` | 安装内容（异步任务） |
+| POST | `/api/content/curseforge/test` | 验证 CurseForge API Key |
 | POST | `/api/content/import` | 上传并导入本地整合包（字节流） |
 | GET | `/api/auth/account` | 当前账号（兼容旧接口，无则 null，不返回令牌） |
 | GET | `/api/auth/accounts` | 已绑定账户列表与当前账户 id |
@@ -181,13 +187,13 @@ scripts/     截图、图标渲染、Electron 启动包装
 ## 下载源
 
 - Minecraft 元数据与资源：官方优先，失败自动回退 BMCLAPI（设置里可强制）。
-- 模组/光影/材质：Modrinth 直连；CurseForge 需要自己的 API Key（设置 → 下载），没有 Key 时走 cfwidget 与 MC百科桥接。
+- 模组/光影/材质：Modrinth 直连；CurseForge 可在设置 → 下载或下载中心连接自己的免费 API Key，连接后走官方搜索与 API；没有 Key 时通过 cfwidget 按项目链接/slug 获取文件并直连 ForgeCDN 下载。
 - MC百科：仅作为检索与信息源，下载会桥接回 CurseForge / Modrinth 的直链。
 
 ## 已知限制
 
 - 微软登录使用 Minecraft 官方客户端的设备码流程；如果微软调整客户端 ID 或接口，可能临时失效，可用 `HOSHINO_MSA_CLIENT_ID` 覆盖。
-- 没有 CurseForge API Key 时，CurseForge 只能按精确 slug 查，关键词搜索会提示补 Key；整合包内容也依赖 Key。
+- 没有 CurseForge API Key 时，CurseForge 只能按精确 slug/项目链接查，自由关键词搜索会提示补 Key；整合包内容也依赖 Key。CurseForge 搜索和 Key 本身需要能访问 `api.curseforge.com`。
 - Quilt / NeoForge 只验证了元数据，没做完整安装回归；很老的 Forge 版本可能装不上。
 - 首次启动 26.x 等需要新 Java 的版本时，会从 Adoptium 自动下载约 90 MB 的 Temurin JRE 到 `data/java/`；网络受限时会启动失败，可手动把 JRE 放进该目录。
 - 更新源必须是 GitHub 仓库或 HTTPS 清单；GitHub Release 没有上传安装包时只能复制发布页链接。

@@ -105,6 +105,51 @@ export function hasCurseForgeKey(): boolean {
   return !!getSettings().cfApiKey?.trim();
 }
 
+/** Accept a project URL, slug, `mc-mods/slug`, or numeric id. */
+export function parseCurseForgeRef(value: string, typeHint?: ContentType): { ref: string; type?: ContentType } {
+  const raw = value.trim();
+  if (!raw) return { ref: '', type: typeHint };
+  const path = /curseforge\.com\/minecraft\/(mc-mods|texture-packs|shaders|modpacks|worlds)\/([^/?#]+)/i.exec(raw);
+  if (path) {
+    return {
+      ref: decodeURIComponent(path[2]),
+      type: typeHint ?? TYPE_BY_CF_PATH[path[1].toLowerCase()],
+    };
+  }
+  if (/^https?:\/\//i.test(raw)) {
+    const last = raw.split(/[?#]/)[0].split('/').filter(Boolean).pop() ?? '';
+    return { ref: decodeURIComponent(last), type: typeHint };
+  }
+  if (raw.includes('/')) {
+    const parts = raw.split('/').filter(Boolean);
+    return { ref: decodeURIComponent(parts[parts.length - 1] ?? raw), type: typeHint };
+  }
+  return { ref: raw, type: typeHint };
+}
+
+/** Test a CurseForge API key against the official search endpoint. */
+export async function testCurseForgeKey(apiKey?: string): Promise<{ ok: boolean; message?: string; error?: string }> {
+  const key = (apiKey ?? getSettings().cfApiKey ?? '').trim();
+  if (!key) return { ok: false, error: '请先填写 CurseForge API Key' };
+  try {
+    await fetchJson(`${API}/mods/search?gameId=${GAME_ID}&pageSize=1`, {
+      headers: { 'x-api-key': key, Accept: 'application/json' },
+      timeoutMs: 15000,
+      retries: 0,
+    });
+    return { ok: true, message: 'CurseForge 已连接' };
+  } catch (e) {
+    const msg = (e as Error).message;
+    if (msg.includes('HTTP 403') || msg.includes('HTTP 401')) {
+      return { ok: false, error: 'API Key 无效或没有权限，请重新复制 CurseForge Console 里的 Key。' };
+    }
+    if (msg.includes('HTTP 429')) {
+      return { ok: false, error: 'API Key 可用，但当前请求太频繁，请稍后再试。' };
+    }
+    return { ok: false, error: `连接 CurseForge 失败：${msg}` };
+  }
+}
+
 /** CurseForge CDN direct link, derived from the file id (works without an API key). */
 export function cfFileUrl(fileId: number | string, name: string): string {
   const id = typeof fileId === 'number' ? fileId : Number.parseInt(fileId, 10);
@@ -197,11 +242,27 @@ async function resolveCfId(idOrSlug: string): Promise<number> {
 export async function curseforgeSearch(query: ContentSearchQuery): Promise<ContentSearchResult> {
   const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
   const offset = Math.max(query.offset ?? 0, 0);
+  const rawQuery = (query.query ?? '').trim();
+
+  // A pasted project link can be resolved directly, with or without an API key.
+  if (rawQuery && /curseforge\.com\//i.test(rawQuery)) {
+    const parsed = parseCurseForgeRef(rawQuery, query.type);
+    if (!parsed.ref) throw new Error('没能从链接里识别出 CurseForge 项目，请粘贴完整的项目地址。');
+    const detail = await curseforgeProject(parsed.ref, parsed.type ?? query.type);
+    return {
+      hits: [detail],
+      offset: 0,
+      limit: 1,
+      total: 1,
+      source: 'curseforge',
+    };
+  }
+
   if (!hasCurseForgeKey()) {
     const fallback = await cfwidgetSingleHit(query);
     if (fallback) return fallback;
     throw new Error(
-      'CurseForge 官方 API 需要 API Key：请在「设置 → 下载」中填写 CurseForge API Key 后重试（未填写时只能按精确 slug 通过公开镜像查询单个项目）。',
+      'CurseForge 搜索需要 API Key：点击「连接 CurseForge」填入 Key；没有 Key 时也可以直接把 CurseForge 项目链接或 slug 粘贴到搜索框里下载。',
     );
   }
 
@@ -239,10 +300,11 @@ export async function curseforgeSearch(query: ContentSearchQuery): Promise<Conte
 
 /** Without a key we can still resolve an exact slug through the public cfwidget mirror. */
 async function cfwidgetSingleHit(query: ContentSearchQuery): Promise<ContentSearchResult | null> {
-  const q = (query.query ?? '').trim();
-  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(q)) return null;
+  const raw = (query.query ?? '').trim();
+  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(raw)) return null;
+  const parsed = parseCurseForgeRef(raw, query.type);
   try {
-    const detail = await cfwidgetProject(q, query.type);
+    const detail = await cfwidgetProject(parsed.ref, parsed.type ?? query.type);
     return {
       hits: [detail],
       offset: 0,
@@ -280,7 +342,7 @@ interface CfWidget {
   created_at?: string;
   downloads?: { monthly?: number; total?: number };
   categories?: (string | { name?: string })[];
-  members?: { title?: string; name?: string }[];
+  members?: { title?: string; name?: string; username?: string }[];
   files?: CfWidgetFile[];
   versions?: Record<string, CfWidgetFile[]>;
 }
@@ -345,6 +407,10 @@ function cfwidgetVersions(w: CfWidget): ContentVersion[] {
 }
 
 export async function curseforgeProject(idOrSlug: string, typeHint?: ContentType): Promise<ContentProjectDetail> {
+  const parsed = parseCurseForgeRef(idOrSlug, typeHint);
+  idOrSlug = parsed.ref;
+  typeHint = parsed.type ?? typeHint;
+  if (!idOrSlug) throw new Error('CurseForge 项目链接或 slug 不能为空');
   if (hasCurseForgeKey()) {
     try {
       const id = await resolveCfId(idOrSlug);
@@ -379,6 +445,9 @@ export async function curseforgeProject(idOrSlug: string, typeHint?: ContentType
 }
 
 export async function cfwidgetProject(idOrSlug: string, typeHint?: ContentType): Promise<ContentProjectDetail> {
+  const parsed = parseCurseForgeRef(idOrSlug, typeHint);
+  idOrSlug = parsed.ref;
+  typeHint = parsed.type ?? typeHint;
   const w = await fetchCfWidget(idOrSlug, typeHint);
   const type = cfwidgetType(w, typeHint);
   const slug = extractSlug(w.urls?.curseforge) || String(w.id);
@@ -392,7 +461,7 @@ export async function cfwidgetProject(idOrSlug: string, typeHint?: ContentType):
     slug,
     title: w.title,
     description: w.summary ?? '',
-    author: w.members?.[0]?.title || w.members?.[0]?.name || 'CurseForge',
+    author: w.members?.[0]?.username || w.members?.[0]?.name || w.members?.[0]?.title || 'CurseForge',
     iconUrl: w.thumbnail?.startsWith('http') ? w.thumbnail : w.thumbnail ? `https:${w.thumbnail}` : undefined,
     downloads: w.downloads?.total ?? 0,
     follows: 0,

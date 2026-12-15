@@ -5,6 +5,7 @@ import {
   Boxes,
   Check,
   Download as DownloadIcon,
+  KeyRound,
   Layers,
   Package,
   Search,
@@ -18,6 +19,7 @@ import { launcherApi } from '../services';
 import { ApiError, api, formatDate, formatNumber } from '../api';
 import { navigate } from '../router';
 import { EmptyState, PageHeader, Spinner, Tag } from '../components/ui';
+import { CurseForgeConnect } from '../components/CurseForgeConnect';
 import { loaderLabel } from '../format';
 import type {
   ContentProject,
@@ -26,6 +28,7 @@ import type {
   ContentSource,
   ContentType,
   ContentVersion,
+  LocalVersion,
 } from '@shared/types';
 
 const PAGE_SIZE = 20;
@@ -39,7 +42,7 @@ const CONTENT_TABS: { key: ContentType; label: string; icon: LucideIcon; empty: 
 
 const SOURCES: { key: ContentSource; label: string; hint: string }[] = [
   { key: 'modrinth', label: 'Modrinth', hint: '开源社区，版本信息最完整' },
-  { key: 'curseforge', label: 'CurseForge', hint: '资源最全，需要 API Key 才能搜索' },
+  { key: 'curseforge', label: 'CurseForge', hint: '连接 CurseForge 后可搜索；也可直接粘贴项目链接' },
   { key: 'mcmod', label: 'MC百科', hint: '中文资料库，适合查介绍' },
 ];
 
@@ -85,8 +88,24 @@ function normalizeDetail(detail: ContentProjectDetail): ContentProjectDetail {
   return { ...normalizeProject(detail), versions: detail.versions ?? [] };
 }
 
+function versionMatches(version: ContentVersion, instance: LocalVersion): boolean {
+  if (instance.gameVersion && !(version.gameVersions ?? []).includes(instance.gameVersion)) return false;
+  const target = String(instance.loader || '').toLowerCase();
+  if (!target) return true;
+  const loaders = (version.loaders ?? []).map((l) => String(l).toLowerCase());
+  if (loaders.length === 0) return true;
+  if (target === 'vanilla') return false;
+  if (target === 'quilt') return loaders.includes('quilt') || loaders.includes('fabric');
+  return loaders.includes(target);
+}
+
+function pickBestVersion(versionList: ContentVersion[], instance?: LocalVersion): ContentVersion | undefined {
+  if (!instance) return versionList[0];
+  return versionList.find((v) => versionMatches(v, instance)) ?? versionList[0];
+}
+
 export default function Downloads({ tab }: { tab?: string | null }) {
-  const { versions } = useApp();
+  const { versions, settings } = useApp();
   const { toast } = useTaskCenter();
 
   const activeTab: ContentType | 'version' = useMemo(() => {
@@ -110,6 +129,7 @@ export default function Downloads({ tab }: { tab?: string | null }) {
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<{ message: string; status?: number } | null>(null);
+  const [cfOpen, setCfOpen] = useState(false);
 
   // Detail drawer
   const [active, setActive] = useState<ContentProject | null>(null);
@@ -136,6 +156,31 @@ export default function Downloads({ tab }: { tab?: string | null }) {
     if (versions.length === 0) return;
     setTargetInstance((prev) => (versions.some((v) => v.id === prev) ? prev : versions[0].id));
   }, [versions]);
+
+  const targetVersion = useMemo(
+    () => versions.find((v) => v.id === targetInstance),
+    [versions, targetInstance],
+  );
+
+  const orderedVersions = useMemo(() => {
+    const list = detail?.versions ?? [];
+    if (!targetVersion) return list;
+    return [...list].sort(
+      (a, b) => Number(versionMatches(b, targetVersion)) - Number(versionMatches(a, targetVersion)),
+    );
+  }, [detail, targetVersion]);
+
+  const matchedCount = targetVersion
+    ? orderedVersions.filter((v) => versionMatches(v, targetVersion)).length
+    : 0;
+  const picked = orderedVersions.find((v) => v.id === pickedVersion);
+
+  // 当前实例变化时，自动改选最匹配的文件。
+  useEffect(() => {
+    if (!detail) return;
+    const best = pickBestVersion(detail.versions, targetVersion);
+    if (best) setPickedVersion(best.id);
+  }, [targetInstance]);
 
   // Switching tab/source keeps the filters but drops a loader filter that no longer applies.
   useEffect(() => {
@@ -218,7 +263,7 @@ export default function Downloads({ tab }: { tab?: string | null }) {
       if (seq !== detailSeq.current) return;
       const normalized = normalizeDetail(d);
       setDetail(normalized);
-      setPickedVersion(normalized.versions[0]?.id || '');
+      setPickedVersion(pickBestVersion(normalized.versions, versions.find((v) => v.id === targetInstance))?.id || '');
       setActive(normalized);
     } catch (e) {
       if (seq !== detailSeq.current) return;
@@ -285,6 +330,7 @@ export default function Downloads({ tab }: { tab?: string | null }) {
 
   const visible = activeTab === 'version' ? null : hits;
   const currentLabel = activeTabMeta?.label || '内容';
+  const hasCfKey = !!settings?.cfApiKey?.trim();
 
   return (
     <div className="page">
@@ -352,7 +398,11 @@ export default function Downloads({ tab }: { tab?: string | null }) {
               <form className="dl-search" onSubmit={submitSearch}>
                 <Search size={16} className="muted" />
                 <input
-                  placeholder={`搜索${currentLabel}名，回车搜索`}
+                  placeholder={
+                    source === 'curseforge'
+                      ? '搜索 CurseForge，或粘贴项目链接 / slug'
+                      : `搜索${currentLabel}名，回车搜索`
+                  }
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
@@ -375,6 +425,15 @@ export default function Downloads({ tab }: { tab?: string | null }) {
               <button className="btn primary" onClick={submitSearch} disabled={loading}>
                 {loading ? <Spinner size={15} /> : <Search size={15} />} 搜索
               </button>
+              {source === 'curseforge' && (
+                <button
+                  className={`btn ${hasCfKey ? 'ghost' : 'primary'}`}
+                  onClick={() => setCfOpen(true)}
+                  title={hasCfKey ? 'CurseForge API Key 已配置，点击验证或更换' : '连接 CurseForge 后搜索官方接口'}
+                >
+                  <KeyRound size={14} /> {hasCfKey ? 'CurseForge 已配置' : '连接 CurseForge'}
+                </button>
+              )}
             </div>
 
             <div className="dl-filters">
@@ -463,16 +522,18 @@ export default function Downloads({ tab }: { tab?: string | null }) {
                 )}
                 {source === 'curseforge' && (
                   <div className="muted-line" style={{ marginTop: 8 }}>
-                    CurseForge 需要 API Key。可以到「设置 → 下载」里填上，再回来试试。
+                    {hasCfKey
+                      ? 'CurseForge API Key 已配置。如果仍然失败，可以检查 Key 是否有效，或直接粘贴项目链接下载。'
+                      : '连接 CurseForge 后就能搜索官方目录；也可以不连接，直接把 CurseForge 项目链接或 slug 粘贴到搜索框。'}
                   </div>
                 )}
-                <div className="row gap-8" style={{ marginTop: 14 }}>
+                <div className="row gap-8" style={{ marginTop: 14, flexWrap: 'wrap' }}>
                   <button className="btn" onClick={() => setNonce((n) => n + 1)}>
                     重试
                   </button>
                   {source === 'curseforge' && (
-                    <button className="btn ghost" onClick={() => navigate('/settings')}>
-                      去填 API Key
+                    <button className="btn primary" onClick={() => setCfOpen(true)}>
+                      <KeyRound size={14} /> {hasCfKey ? '验证 CurseForge 连接' : '连接 CurseForge'}
                     </button>
                   )}
                 </div>
@@ -640,10 +701,19 @@ export default function Downloads({ tab }: { tab?: string | null }) {
                   <div className="page-section-title">
                     <DownloadIcon size={15} /> 可安装版本
                   </div>
+                  {targetVersion && (
+                    <div className="muted-line" style={{ marginBottom: 10 }}>
+                      {matchedCount > 0
+                        ? `已把 ${matchedCount} 个匹配 ${targetVersion.id}（${targetVersion.gameVersion}${
+                            targetVersion.loader && targetVersion.loader !== 'vanilla' ? ' · ' + loaderLabel(targetVersion.loader) : ''
+                          }）的文件排在前面。`
+                        : `没有找到匹配 ${targetVersion.id} 的文件，下面按更新时间列出全部版本。`}
+                    </div>
+                  )}
                   {detail.versions?.length ? (
                     <>
                     <div className="drawer-list">
-                      {(showAllVersions ? detail.versions : detail.versions.slice(0, 40)).map((v) => (
+                      {(showAllVersions ? orderedVersions : orderedVersions.slice(0, 40)).map((v) => (
                         <button
                           key={v.id}
                           className={`version-pick ${pickedVersion === v.id ? 'selected' : ''}`}
@@ -659,18 +729,24 @@ export default function Downloads({ tab }: { tab?: string | null }) {
                               {v.downloads ? ` · ${formatNumber(v.downloads)} 次` : ''}
                             </div>
                           </div>
+                          {targetVersion && versionMatches(v, targetVersion) && <Tag color="green">匹配</Tag>}
                           {pickedVersion === v.id && <Check size={16} color="var(--accent)" />}
                         </button>
                       ))}
                     </div>
-                    {detail.versions.length > 40 && !showAllVersions && (
+                    {orderedVersions.length > 40 && !showAllVersions && (
                       <button
                         className="btn sm"
                         style={{ width: '100%', marginTop: 8 }}
                         onClick={() => setShowAllVersions(true)}
                       >
-                        显示全部 {detail.versions.length} 个版本
+                        显示全部 {orderedVersions.length} 个版本
                       </button>
+                    )}
+                    {picked && targetVersion && !versionMatches(picked, targetVersion) && (
+                      <div className="muted-line" style={{ marginTop: 10, color: 'var(--danger)' }}>
+                        这个文件不匹配当前实例，安装后可能无法加载。
+                      </div>
                     )}
                     </>
                   ) : (
@@ -720,6 +796,15 @@ export default function Downloads({ tab }: { tab?: string | null }) {
           </div>
         </div>
       )}
+
+      <CurseForgeConnect
+        open={cfOpen}
+        onClose={() => setCfOpen(false)}
+        onChanged={() => {
+          setError(null);
+          if (source === 'curseforge') setNonce((n) => n + 1);
+        }}
+      />
 
       <input
         ref={packInputRef}
