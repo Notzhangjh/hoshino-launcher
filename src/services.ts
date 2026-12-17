@@ -36,8 +36,12 @@ export const launcherApi = {
     });
     return api.get<ContentSearchResult>(`/content/search?${params.toString()}`);
   },
-  contentProject: (source: string, id: string | number) =>
-    api.get<ContentProjectDetail>(`/content/project?source=${encodeURIComponent(source)}&id=${encodeURIComponent(String(id))}`),
+  contentProject: (source: string, id: string | number, options?: { gameVersion?: string; loader?: string }) => {
+    const params = new URLSearchParams({ source, id: String(id) });
+    if (options?.gameVersion) params.set('gameVersion', options.gameVersion);
+    if (options?.loader) params.set('loader', options.loader);
+    return api.get<ContentProjectDetail>(`/content/project?${params.toString()}`);
+  },
   installContent: (req: InstallContentRequest) => api.post<{ taskId: string }>('/content/install', req),
 
   instanceContent: (instanceId: string) => api.get<InstanceContent>(`/instances/${encodeURIComponent(instanceId)}/content`),

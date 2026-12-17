@@ -77,9 +77,13 @@ async function searchContent(query: ContentSearchQuery): Promise<ContentSearchRe
   return mcmodSearch(query);
 }
 
-async function projectDetail(source: ContentSource, id: string): Promise<unknown> {
+async function projectDetail(
+  source: ContentSource,
+  id: string,
+  filters?: { gameVersion?: string; loader?: string },
+): Promise<unknown> {
   if (source === 'modrinth') return modrinthProject(id);
-  if (source === 'curseforge') return curseforgeProject(id);
+  if (source === 'curseforge') return curseforgeProject(id, undefined, filters);
   return mcmodProject(id);
 }
 
@@ -117,7 +121,10 @@ contentRouter.get('/content/project', async (req, res) => {
     const source = parseSource(req.query.source);
     const id = one(req.query.id).trim();
     if (!id) throw new ApiError(400, '缺少项目 id', 'MISSING_ID');
-    const detail = await projectDetail(source, id);
+    const detail = await projectDetail(source, id, {
+      gameVersion: one(req.query.gameVersion) || undefined,
+      loader: one(req.query.loader) || undefined,
+    });
     res.json(detail);
   } catch (e) {
     fail(res, e);

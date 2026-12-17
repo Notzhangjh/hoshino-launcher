@@ -127,16 +127,19 @@ export function parseCurseForgeRef(value: string, typeHint?: ContentType): { ref
   return { ref: raw, type: typeHint };
 }
 
-/** Test a CurseForge API key against the official search endpoint. */
+/** Test a CurseForge API key against the official games endpoint. */
 export async function testCurseForgeKey(apiKey?: string): Promise<{ ok: boolean; message?: string; error?: string }> {
   const key = (apiKey ?? getSettings().cfApiKey ?? '').trim();
   if (!key) return { ok: false, error: '请先填写 CurseForge API Key' };
   try {
-    await fetchJson(`${API}/mods/search?gameId=${GAME_ID}&pageSize=1`, {
-      headers: { 'x-api-key': key, Accept: 'application/json' },
+    // A cache-busting query keeps this an origin check: cached game responses
+    // could otherwise make an invalid key look valid.
+    const res = await fetchJson<{ data?: { id?: number } }>(`${API}/games/${GAME_ID}?cb=${Date.now()}`, {
+      headers: { 'x-api-key': key, Accept: 'application/json', 'Cache-Control': 'no-cache' },
       timeoutMs: 15000,
       retries: 0,
     });
+    if (res.data?.id !== GAME_ID) return { ok: false, error: 'CurseForge 返回了意外的结果，请稍后再试。' };
     return { ok: true, message: 'CurseForge 已连接' };
   } catch (e) {
     const msg = (e as Error).message;
@@ -291,11 +294,25 @@ export async function curseforgeSearch(query: ContentSearchQuery): Promise<Conte
       source: 'curseforge',
     };
   } catch (e) {
+    // Some organization keys can read games/mods/files but are refused by the
+    // keyword-search endpoint. Still resolve an exact slug so downloading works.
+    const fallback = await cfwidgetSingleHit(query).catch(() => null);
+    if (fallback) return fallback;
     const msg = (e as Error).message;
-    if (msg.includes('HTTP 403')) throw new Error('CurseForge API Key 无效或已过期，请在设置中检查。');
+    if (msg.includes('HTTP 403')) {
+      throw new Error(
+        'CurseForge 拒绝了关键词搜索请求；连接、项目详情和下载接口仍可用。请粘贴 CurseForge 项目链接或 slug（例如 sodium）；如果仍需关键词搜索，请在 CurseForge Console 检查这把 Key 的权限或重新生成。',
+      );
+    }
     if (msg.includes('HTTP 429')) throw new Error('CurseForge API 请求过于频繁，请稍后重试。');
     throw new Error(`CurseForge 搜索失败：${msg}`);
   }
+}
+
+/** Headers for CurseForge CDN downloads when the user has an API key. */
+export function cfDownloadHeaders(): Record<string, string> {
+  const key = getSettings().cfApiKey?.trim();
+  return key ? { 'x-api-key': key } : {};
 }
 
 /** Without a key we can still resolve an exact slug through the public cfwidget mirror. */
@@ -406,7 +423,11 @@ function cfwidgetVersions(w: CfWidget): ContentVersion[] {
     });
 }
 
-export async function curseforgeProject(idOrSlug: string, typeHint?: ContentType): Promise<ContentProjectDetail> {
+export async function curseforgeProject(
+  idOrSlug: string,
+  typeHint?: ContentType,
+  filters?: { gameVersion?: string; loader?: string },
+): Promise<ContentProjectDetail> {
   const parsed = parseCurseForgeRef(idOrSlug, typeHint);
   idOrSlug = parsed.ref;
   typeHint = parsed.type ?? typeHint;
@@ -417,11 +438,28 @@ export async function curseforgeProject(idOrSlug: string, typeHint?: ContentType
       const det = await fetchJson<{ data: CfMod }>(`${API}/mods/${id}`, { headers: apiHeaders() });
       const mod = det.data;
       const type = typeHint ?? 'mod';
-      const filesRes = await fetchJson<{ data: CfFile[]; pagination?: { totalCount: number } }>(
-        `${API}/mods/${id}/files?pageSize=50`,
-        { headers: apiHeaders() },
-      );
-      const versions = (filesRes.data ?? [])
+      // CurseForge files are paginated, 50 per page. Passing the instance's
+      // game version/loader keeps old versions (1.20.1 etc.) reachable without
+      // walking thousands of files for big projects like JEI.
+      const fileQuery = new URLSearchParams({ pageSize: '50' });
+      if (filters?.gameVersion) fileQuery.set('gameVersion', filters.gameVersion);
+      const loaderId = filters?.loader ? CF_LOADER_IDS[filters.loader.toLowerCase()] : undefined;
+      if (loaderId) fileQuery.set('modLoaderType', String(loaderId));
+      const files: CfFile[] = [];
+      let total = 0;
+      const maxPages = filters?.gameVersion ? 20 : 10;
+      for (let page = 0; page < maxPages; page++) {
+        fileQuery.set('index', String(page * 50));
+        const filesRes = await fetchJson<{ data: CfFile[]; pagination?: { totalCount: number } }>(
+          `${API}/mods/${id}/files?${fileQuery.toString()}`,
+          { headers: apiHeaders() },
+        );
+        const batch = filesRes.data ?? [];
+        files.push(...batch);
+        total = filesRes.pagination?.totalCount ?? files.length;
+        if (batch.length < 50 || files.length >= total) break;
+      }
+      const versions = files
         .map((f) => mapFile(f))
         .sort((a, b) => (a.datePublished < b.datePublished ? 1 : -1));
       const links: { label: string; url: string }[] = [];

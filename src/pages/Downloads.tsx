@@ -259,7 +259,10 @@ export default function Downloads({ tab }: { tab?: string | null }) {
     setShowAllVersions(false);
     setDetailLoading(true);
     try {
-      const d = await launcherApi.contentProject(project.source, project.id);
+      const d = await launcherApi.contentProject(project.source, project.id, {
+        gameVersion: targetVersion?.gameVersion || undefined,
+        loader: project.type === 'mod' ? targetVersion?.loader || undefined : undefined,
+      });
       if (seq !== detailSeq.current) return;
       const normalized = normalizeDetail(d);
       setDetail(normalized);

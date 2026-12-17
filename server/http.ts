@@ -84,6 +84,8 @@ export interface DownloadOptions {
   retries?: number;
   /** Force re-download even if the file exists and looks valid. */
   force?: boolean;
+  /** Extra request headers (for example CurseForge's x-api-key on CDN downloads). */
+  headers?: Record<string, string>;
 }
 
 export function sha1File(file: string): Promise<string> {
@@ -153,7 +155,7 @@ async function downloadOnce(url: string, dest: string, opts: DownloadOptions) {
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const res = await fetch(url, {
-        headers: { 'User-Agent': USER_AGENT, Accept: '*/*' },
+        headers: { 'User-Agent': USER_AGENT, Accept: '*/*', ...opts.headers },
         signal: opts.signal ?? AbortSignal.timeout(timeout),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText} <- ${url}`);

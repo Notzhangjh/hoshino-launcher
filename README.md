@@ -12,8 +12,8 @@
 
 到 [Releases](https://github.com/Notzhangjh/hoshino-launcher/releases) 下载最新版：
 
-- `Hoshino.Launcher-0.3.0-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
-- `HoshinoLauncher-0.3.0-portable.exe`：单文件便携版，会释放到 `%TEMP%`
+- `Hoshino.Launcher-0.3.1-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
+- `HoshinoLauncher-0.3.1-portable.exe`：单文件便携版，会释放到 `%TEMP%`
 
 ![首页](screens/home.png)
 
@@ -55,7 +55,7 @@
 - **整合包**：本地导入 `.mrpack` / CurseForge 整合包 zip，自动识别 MC 版本与加载器、创建独立实例、安装内容；导入按钮在「下载中心 → 整合包」。
 - **更新**：默认检查 `Notzhangjh/hoshino-launcher` 的 Releases，也可以在设置里换成自己的 GitHub 仓库或 HTTPS 清单；文件夹版下载 ZIP 到启动器目录下的 `updates/`，安装时由助手等待启动器退出、覆盖文件并重启；便携版下载并替换 exe。启动时检查可关，失败不打扰。
 - **内容**：Modrinth、CurseForge、MC百科三路搜索；模组依赖会递归安装（如 Iris 自动带上 Sodium）；光影和材质包复用同一套安装管线。
-- **CurseForge**：设置 → 下载或下载中心右上角可连接 CurseForge（粘贴自己的免费 API Key，先测试再保存）；没有 Key 时也能粘贴项目链接或精确 slug 打开项目并直接下载。打开项目后会按当前实例的 MC 版本和加载器自动选中匹配文件，匹配项排在列表最前面并标记「匹配」。
+- **CurseForge**：设置 → 下载或下载中心右上角可连接 CurseForge（粘贴自己的免费 API Key，先测试再保存）；没有 Key 时也能粘贴项目链接或精确 slug 打开项目并直接下载。打开项目后会按当前实例的 MC 版本和加载器拉取并筛出可安装版本，自动选中匹配文件并标记「匹配」，旧版本不会因为只取第一页而消失。
 - **实例**：按版本隔离的 mods / resourcepacks / shaderpacks，可启用、禁用、删除、打开目录。
 - **界面**：首页、游戏版本、下载中心（4 个内容 tab + 版本安装）、实例详情、设置；明暗主题 + 强调色，窗口无边框。
 - **启动过场**：每个版本启动时进入全屏「轨道方块」界面，实时显示版本 / 账户 / Java / 依赖 / 进程 / 窗口六个阶段、百分比、当前日志和耗时；Java 自动下载的真实进度也在其中，失败可直接重试，按 Esc 收起后启动继续在后台进行。
@@ -92,10 +92,10 @@ npm start          # Electron 加载构建产物
 
 ```bash
 npm run package
-# 单文件自解压版：release/HoshinoLauncher-0.3.0-portable.exe（约 112 MB，未签名）
+# 单文件自解压版：release/HoshinoLauncher-0.3.1-portable.exe（约 112 MB，未签名）
 
 npx electron-builder --win zip --x64
-# 解压版：release/Hoshino Launcher-0.3.0-win.zip（约 162 MB）
+# 解压版：release/Hoshino Launcher-0.3.1-win.zip（约 162 MB）
 ```
 
 **推荐用 ZIP 版**：解压到任意目录，双击 `Hoshino Launcher.exe` 即可，不写临时目录、不会被 NSIS 的 `%TEMP%` 权限问题卡住。单文件便携版会先把约 400 MB 释放到 `%TEMP%`，如果 Temp 里有别的安装器留下的、当前用户无写权限的 `ns*.tmp` 目录，会报 `Error writing temporary file`；删掉那个目录（需要管理员）或直接用 ZIP 版。

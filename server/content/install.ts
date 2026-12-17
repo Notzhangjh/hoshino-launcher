@@ -17,7 +17,7 @@ import { getSettings, ensureDir, versionDir, versionJsonPath, instanceSubDir } f
 import { downloadFile, fetchJson, sha1File } from '../http.js';
 import type { Task } from '../events.js';
 import { modrinthProject, modrinthVersions } from './modrinth.js';
-import { cfFileUrl, curseforgeProject, hasCurseForgeKey } from './curseforge.js';
+import { cfDownloadHeaders, cfFileUrl, curseforgeProject, hasCurseForgeKey } from './curseforge.js';
 import { resolveMcmodBridge } from './mcmod.js';
 import { recordInstalled } from './localContent.js';
 
@@ -244,6 +244,7 @@ async function installOne(
     await downloadFile(file.url, dest, {
       sha1: file.sha1,
       size: file.size || undefined,
+      headers: job.source === 'curseforge' ? cfDownloadHeaders() : undefined,
       onProgress: (received, size) => {
         const percent = size > 0 ? Math.min(99, Math.floor((received / size) * 100)) : 0;
         task.update({ current: index, total, label: `下载 ${label} ${percent}%` });
@@ -387,7 +388,7 @@ export async function installCfPack(
       const dest = safeChild(root, path.join('mods', path.basename(info.name)));
       if (!fs.existsSync(dest)) {
         fs.mkdirSync(path.dirname(dest), { recursive: true });
-        await downloadFile(info.url, dest, { sha1: info.sha1 });
+        await downloadFile(info.url, dest, { sha1: info.sha1, headers: cfDownloadHeaders() });
         recordInstalled(instanceId, path.join('mods', path.basename(info.name)), {
           source: 'curseforge',
           projectId: String(files[i].projectID),
@@ -421,6 +422,7 @@ async function installModpack(
     await downloadFile(file.url, archive, {
       sha1: file.sha1,
       size: file.size || undefined,
+      headers: job.source === 'curseforge' ? cfDownloadHeaders() : undefined,
       onProgress: (received, size) => {
         const percent = size > 0 ? Math.min(99, Math.floor((received / size) * 100)) : 0;
         task.update({ current: 0, total: 1, label: `下载整合包 ${percent}%` });
