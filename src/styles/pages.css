@@ -162,6 +162,31 @@
 .install-form .input {
   font-size: 12.5px;
 }
+.fabric-api-box {
+  border: 1px solid var(--border);
+  background: var(--card-soft);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 2px;
+}
+.fabric-api-box .field-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.fabric-api-box .field-desc {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.fabric-api-box .switch {
+  flex: 0 0 auto;
+}
+.fabric-api-box .switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 
 /* ---------- downloads / content pages ---------- */
 .content-toolbar {

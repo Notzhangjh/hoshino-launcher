@@ -158,6 +158,7 @@ function mapVersion(v: MrVersion, depNames: Map<string, string>): ContentVersion
     size: f.size,
     sha1: f.hashes?.sha1,
     id: f.id,
+    primary: f.primary,
   }));
   const dependencies: ContentDependency[] = (v.dependencies ?? []).map((d) => ({
     projectId: d.project_id ?? undefined,
@@ -176,6 +177,7 @@ function mapVersion(v: MrVersion, depNames: Map<string, string>): ContentVersion
     downloads: v.downloads ?? 0,
     files,
     dependencies,
+    versionType: v.version_type,
   };
 }
 

@@ -8,6 +8,7 @@ import { TaskCancelledError, createTask } from '../events.js';
 import { modrinthProject, modrinthSearch } from '../content/modrinth.js';
 import { curseforgeProject, curseforgeSearch, testCurseForgeKey } from '../content/curseforge.js';
 import { mcmodProject, mcmodSearch } from '../content/mcmod.js';
+import { matchFabricApi } from '../content/fabricApi.js';
 import { installContent } from '../content/install.js';
 import { startModpackImport } from '../content/modpackImport.js';
 
@@ -84,7 +85,7 @@ async function projectDetail(
 ): Promise<unknown> {
   if (source === 'modrinth') return modrinthProject(id);
   if (source === 'curseforge') return curseforgeProject(id, undefined, filters);
-  return mcmodProject(id);
+  return mcmodProject(id, filters);
 }
 
 contentRouter.get('/content/search', async (req, res) => {
@@ -114,6 +115,34 @@ contentRouter.get('/content/search', async (req, res) => {
 contentRouter.post('/content/curseforge/test', async (req, res) => {
   const apiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey : undefined;
   res.json(await testCurseForgeKey(apiKey));
+});
+
+contentRouter.get('/content/fabric-api', async (req, res) => {
+  try {
+    const gameVersion = one(req.query.gameVersion).trim();
+    if (!gameVersion) throw new ApiError(400, '缺少 gameVersion', 'MISSING_VERSION');
+    const loader = one(req.query.loader) || 'fabric';
+    const match = await matchFabricApi(gameVersion, loader);
+    if (!match) {
+      res.json({ found: false, gameVersion });
+      return;
+    }
+    res.json({
+      found: true,
+      gameVersion,
+      versionId: match.version.id,
+      versionNumber: match.version.versionNumber,
+      name: match.version.name,
+      versionType: match.version.versionType || '',
+      datePublished: match.version.datePublished,
+      fileName: match.file.name,
+      url: match.file.url,
+      size: match.file.size,
+      sha1: match.file.sha1,
+    });
+  } catch (e) {
+    fail(res, e);
+  }
 });
 
 contentRouter.get('/content/project', async (req, res) => {

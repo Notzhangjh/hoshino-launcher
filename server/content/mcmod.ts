@@ -4,6 +4,7 @@ import type {
   ContentSearchQuery,
   ContentSearchResult,
   ContentType,
+  ContentVersion,
 } from '../../shared/types.js';
 import { fetchText } from '../http.js';
 import { curseforgeProject } from './curseforge.js';
@@ -40,6 +41,7 @@ interface McmodInfo {
   body: string;
   links: { label: string; url: string }[];
   bridge: McmodBridge | null;
+  downloadUrl?: string;
 }
 
 function decodeEntities(input: string): string {
@@ -172,6 +174,9 @@ function parseInfo(id: string, html: string): McmodInfo {
     }
   }
 
+  const downloadMatch = /\/download\/(\d+)\.html/i.exec(html);
+  const downloadUrl = downloadMatch ? `${BASE}/download/${downloadMatch[1]}.html` : undefined;
+
   return {
     id: classId,
     title: title || subtitle || `MC百科项目 ${classId}`,
@@ -181,6 +186,7 @@ function parseInfo(id: string, html: string): McmodInfo {
     body,
     links,
     bridge,
+    downloadUrl,
   };
 }
 
@@ -290,7 +296,70 @@ export async function resolveMcmodBridge(id: string): Promise<McmodBridge | null
   return parseInfo(id, html).bridge;
 }
 
-export async function mcmodProject(id: string): Promise<ContentProjectDetail> {
+function parseAttributes(tag: string): Record<string, string> {
+  const attrs: Record<string, string> = {};
+  for (const match of tag.matchAll(/([a-zA-Z0-9-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    attrs[match[1].toLowerCase()] = decodeEntities(match[2] ?? match[3] ?? '');
+  }
+  return attrs;
+}
+
+function parseDownloadVersions(html: string, downloadUrl: string): ContentVersion[] {
+  const versions: ContentVersion[] = [];
+  const rows = /<tr\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/tr>/gi;
+  for (const match of html.matchAll(rows)) {
+    if (!/\bdata-md5\s*=/.test(match[1])) continue;
+    const attrs = parseAttributes(match[1]);
+    const filename = attrs['data-filename']?.trim();
+    if (!filename) continue;
+    const suffix = attrs['data-suffix']?.trim() || 'jar';
+    const fullName = `${filename}.${suffix}`;
+    const head = attrs['data-head'] || '';
+    const loaders: string[] = [];
+    for (const title of head.matchAll(/title="([^"]+)"/gi)) {
+      const value = decodeEntities(title[1]).toLowerCase().replace(/\s+/g, '');
+      if (['fabric', 'forge', 'neoforge', 'quilt'].includes(value) && !loaders.includes(value)) {
+        loaders.push(value);
+      }
+    }
+    const gameVersions = (attrs['data-version'] || '')
+      .split(/[\/,]+/)
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const date = /(\d{4}-\d{2}-\d{2})/.exec(match[2])?.[1];
+    const id = attrs['data-id'] || attrs['data-md5'] || fullName;
+    versions.push({
+      id: `mcmod-${id}`,
+      name: fullName,
+      versionNumber: fullName,
+      gameVersions,
+      loaders,
+      datePublished: date ? `${date}T00:00:00.000Z` : '',
+      downloads: 0,
+      files: [],
+      dependencies: [],
+      externalUrl: downloadUrl,
+    });
+  }
+  return versions.slice(0, 800);
+}
+
+async function fetchDownloadVersions(downloadUrl: string): Promise<ContentVersion[]> {
+  try {
+    const html = await fetchText(downloadUrl, {
+      headers: { Accept: 'text/html', Referer: `${BASE}/` },
+      timeoutMs: 25000,
+    });
+    return parseDownloadVersions(html, downloadUrl);
+  } catch {
+    return [];
+  }
+}
+
+export async function mcmodProject(
+  id: string,
+  filters?: { gameVersion?: string; loader?: string },
+): Promise<ContentProjectDetail> {
   const classId = id.replace(/\D/g, '');
   if (!classId) throw new Error('MC百科项目 ID 必须为数字');
   const html = await fetchPage(classId);
@@ -312,6 +381,7 @@ export async function mcmodProject(id: string): Promise<ContentProjectDetail> {
         iconUrl: info.iconUrl ?? bridged.iconUrl,
         url: `${BASE}/class/${classId}.html`,
         mcmodId: classId,
+        downloadUrl: info.downloadUrl,
         links: [...info.links, ...(bridged.links ?? [])].filter(
           (l, i, arr) => arr.findIndex((x) => x.url === l.url) === i,
         ),
@@ -322,10 +392,27 @@ export async function mcmodProject(id: string): Promise<ContentProjectDetail> {
     }
   }
 
+  const downloadUrl = info.downloadUrl ?? `${BASE}/download/${classId}.html`;
+  const nativeVersions = await fetchDownloadVersions(downloadUrl);
+  const targetVersion = filters?.gameVersion?.trim();
+  const targetLoader = filters?.loader?.trim().toLowerCase();
+  let versions = nativeVersions;
+  if (targetVersion) {
+    const byVersion = versions.filter((v) => v.gameVersions.includes(targetVersion));
+    if (byVersion.length > 0) versions = byVersion;
+  }
+  if (targetLoader) {
+    const byLoader = versions.filter(
+      (v) => v.loaders.length === 0 || v.loaders.includes(targetLoader),
+    );
+    if (byLoader.length > 0) versions = byLoader;
+  }
+
   const base = baseProject(info, 'mod');
   return {
     ...base,
     body: info.body,
-    versions: [],
+    downloadUrl,
+    versions,
   };
 }

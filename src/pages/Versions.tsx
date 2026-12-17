@@ -18,7 +18,7 @@ import { api } from '../api';
 import { navigate } from '../router';
 import { ConfirmDialog, EmptyState, PageHeader, Spinner, Tag } from '../components/ui';
 import { loaderClass, loaderLabel, loaderShort } from '../format';
-import type { LoaderType, LocalVersion, RemoteVersion } from '@shared/types';
+import type { FabricApiMatchInfo, LoaderType, LocalVersion, RemoteVersion } from '@shared/types';
 
 const LOADERS: { type: LoaderType; label: string }[] = [
   { type: 'vanilla', label: '原版' },
@@ -48,6 +48,9 @@ export default function Versions() {
   const [loaderVersion, setLoaderVersion] = useState('');
   const [name, setName] = useState('');
   const [installing, setInstalling] = useState(false);
+  const [fabricApi, setFabricApi] = useState<FabricApiMatchInfo | null>(null);
+  const [fabricApiLoading, setFabricApiLoading] = useState(false);
+  const [installFabricApi, setInstallFabricApi] = useState(true);
 
   useEffect(() => {
     launcherApi
@@ -92,6 +95,37 @@ export default function Versions() {
     setName(loader === 'vanilla' ? gameVersion : `${gameVersion}-${loaderLabel(loader)}`);
   }, [gameVersion, loader]);
 
+  useEffect(() => {
+    if (loader !== 'fabric' || !gameVersion) {
+      setFabricApi(null);
+      setFabricApiLoading(false);
+      setInstallFabricApi(false);
+      return;
+    }
+    let alive = true;
+    setFabricApi(null);
+    setFabricApiLoading(true);
+    setInstallFabricApi(true);
+    launcherApi
+      .fabricApiVersion(gameVersion, 'fabric')
+      .then((info) => {
+        if (!alive) return;
+        setFabricApi(info.found ? info : null);
+        setInstallFabricApi(info.found);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setFabricApi(null);
+        setInstallFabricApi(false);
+      })
+      .finally(() => {
+        if (alive) setFabricApiLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [gameVersion, loader]);
+
   const filteredLocal = useMemo(() => {
     const q = filter.trim().toLowerCase();
     if (!q) return versions;
@@ -118,6 +152,7 @@ export default function Versions() {
         loader: loader === 'vanilla' ? undefined : { type: loader, version: loaderVersion || undefined },
         name: name.trim() || undefined,
         isolated: settings?.versionIsolation,
+        installFabricApi: loader === 'fabric' && installFabricApi && !!fabricApi,
       });
       toast('已加入安装队列，进度见右下角', 'info');
     } catch (e) {
@@ -399,6 +434,37 @@ export default function Versions() {
               </div>
             </div>
 
+            {loader === 'fabric' && (
+              <div className="fabric-api-box">
+                <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="field-label">Fabric API</div>
+                    {fabricApiLoading ? (
+                      <div className="field-desc">正在查找适配 Minecraft {gameVersion} 的版本…</div>
+                    ) : fabricApi ? (
+                      <div className="field-desc">
+                        最匹配 <strong>{fabricApi.versionNumber}</strong>
+                        {fabricApi.fileName ? ` · ${fabricApi.fileName}` : ''}
+                      </div>
+                    ) : (
+                      <div className="field-desc">
+                        没有找到适配 Minecraft {gameVersion} 的 Fabric API，安装时只装 Fabric。
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className={`switch ${installFabricApi ? 'on' : ''}`}
+                    title="安装 Fabric 时一并安装 Fabric API"
+                    aria-label="自动安装 Fabric API"
+                    aria-pressed={installFabricApi}
+                    disabled={!fabricApi || fabricApiLoading}
+                    onClick={() => setInstallFabricApi((value) => !value)}
+                  />
+                </div>
+              </div>
+            )}
+
             <div className="field">
               <div className="field-info">
                 <div className="field-label">版本名称</div>
@@ -422,7 +488,12 @@ export default function Versions() {
               className="btn primary lg"
               style={{ width: '100%', marginTop: 12 }}
               onClick={() => void install()}
-              disabled={installing || !gameVersion || (loader !== 'vanilla' && !loaderVersion)}
+              disabled={
+                installing ||
+                !gameVersion ||
+                (loader !== 'vanilla' && !loaderVersion) ||
+                (loader === 'fabric' && fabricApiLoading)
+              }
             >
               {installing ? <Spinner size={16} /> : <DownloadCloud size={17} />}
               {installing ? '正在创建任务…' : '开始安装'}

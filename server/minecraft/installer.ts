@@ -19,6 +19,7 @@ import { extractNatives } from './natives.js';
 import { mergeVersionJson, resolveLibraries, type ResolvedLibrary, type VersionJson } from './versionJson.js';
 import { ensureJava } from './javaRuntime.js';
 import { isSafeVersionId } from './versionStore.js';
+import { matchFabricApi } from '../content/fabricApi.js';
 
 const LIB_CONCURRENCY = 8;
 const ASSET_CONCURRENCY = 16;
@@ -29,6 +30,7 @@ interface InstallOptions {
   loaderVersion?: string;
   name: string;
   isolated: boolean;
+  installFabricApi: boolean;
 }
 
 interface DownloadItem {
@@ -72,7 +74,9 @@ export function startInstall(req: InstallVersionRequest): { taskId: string; vers
 
   const title = loaderType === 'vanilla' ? `安装 Minecraft ${gameVersion}` : `安装 ${gameVersion} ${loaderLabel(loaderType)}`;
   const task = createTask('install', title);
-  const options: InstallOptions = { gameVersion, loaderType, loaderVersion, name, isolated };
+  const installFabricApi =
+    req.installFabricApi === true && (loaderType === 'fabric' || loaderType === 'quilt');
+  const options: InstallOptions = { gameVersion, loaderType, loaderVersion, name, isolated, installFabricApi };
 
   void runInstall(task, options).catch((err: unknown) => {
     if (err instanceof TaskCancelledError) {
@@ -111,6 +115,7 @@ export async function installVersionForTask(task: Task, req: InstallVersionReque
     loaderVersion,
     name,
     isolated: true,
+    installFabricApi: false,
   };
   task.update({ title: `安装 ${name} 的游戏版本`, current: 0, total: 1, label: '准备游戏版本…' });
   await runInstall(task, options, false);
@@ -552,10 +557,49 @@ async function runInstall(task: Task, options: InstallOptions, finish = true): P
     }
     fs.renameSync(tempDir, finalDir);
 
+    let fabricApi: { version?: string; file?: string; error?: string } | undefined;
+    if (finish && options.installFabricApi) {
+      task.update({ current: 0, total: 1, label: '匹配 Fabric API…' });
+      try {
+        const match = await matchFabricApi(options.gameVersion, options.loaderType);
+        if (!match) throw new Error(`没有找到适配 Minecraft ${options.gameVersion} 的 Fabric API`);
+        const modsDir = ensureDir(path.join(finalDir, 'mods'));
+        const fileName = path.basename(match.file.name);
+        if (!fileName || fileName === '.' || fileName === '..') throw new Error('Fabric API 文件名不合法');
+        const destination = path.join(modsDir, fileName);
+        task.log(`正在安装 Fabric API ${match.version.versionNumber}`);
+        await downloadFile(match.file.url, destination, {
+          sha1: match.file.sha1,
+          size: match.file.size,
+          timeoutMs: 10 * 60_000,
+          retries: 2,
+          onProgress: (received, total) => {
+            task.update({
+              current: received,
+              total: total || match.file.size || 1,
+              label: `下载 Fabric API ${match.version.versionNumber}`,
+            });
+          },
+        });
+        task.log(`Fabric API ${match.version.versionNumber} 已安装`);
+        fabricApi = { version: match.version.versionNumber, file: fileName };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        task.log(`Fabric API 自动安装失败：${message}`);
+        fabricApi = { error: message };
+      }
+    }
+
     task.update({ current: 1, total: 1, label: '安装完成' });
     task.log(`版本 ${options.name} 安装完成`);
     if (finish) {
-      task.done({ versionId: options.name, gameVersion: options.gameVersion, loader: options.loaderType, loaderVersion: options.loaderVersion });
+      task.done({
+        versionId: options.name,
+        gameVersion: options.gameVersion,
+        loader: options.loaderType,
+        loaderVersion: options.loaderVersion,
+        fabricApi,
+      });
     } else {
       task.update({ current: 1, total: 1, label: '游戏版本已就绪' });
     }

@@ -5,6 +5,7 @@ import {
   Boxes,
   Check,
   Download as DownloadIcon,
+  ExternalLink,
   KeyRound,
   Layers,
   Package,
@@ -43,7 +44,7 @@ const CONTENT_TABS: { key: ContentType; label: string; icon: LucideIcon; empty: 
 const SOURCES: { key: ContentSource; label: string; hint: string }[] = [
   { key: 'modrinth', label: 'Modrinth', hint: '开源社区，版本信息最完整' },
   { key: 'curseforge', label: 'CurseForge', hint: '连接 CurseForge 后可搜索；也可直接粘贴项目链接' },
-  { key: 'mcmod', label: 'MC百科', hint: '中文资料库，适合查介绍' },
+  { key: 'mcmod', label: 'MC百科', hint: '桥接项目可直接安装，其余项目跳到 MC百科 下载页' },
 ];
 
 const SORTS: { key: NonNullable<ContentSearchQuery['sort']>; label: string }[] = [
@@ -174,6 +175,8 @@ export default function Downloads({ tab }: { tab?: string | null }) {
     ? orderedVersions.filter((v) => versionMatches(v, targetVersion)).length
     : 0;
   const picked = orderedVersions.find((v) => v.id === pickedVersion);
+  const pickedExternal = picked?.externalUrl || '';
+  const mcmodDownloadPage = detail?.source === 'mcmod' ? detail.downloadUrl : '';
 
   // 当前实例变化时，自动改选最匹配的文件。
   useEffect(() => {
@@ -285,11 +288,15 @@ export default function Downloads({ tab }: { tab?: string | null }) {
 
   async function install() {
     if (!detail || installing) return;
+    const version = detail.versions?.find((v) => v.id === pickedVersion) || detail.versions?.[0];
+    if (version?.externalUrl) {
+      window.open(version.externalUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
     if (!targetInstance) {
       toast('还没有可安装的实例，先去装一个游戏版本', 'error');
       return;
     }
-    const version = detail.versions?.find((v) => v.id === pickedVersion) || detail.versions?.[0];
     setInstalling(true);
     try {
       await launcherApi.installContent({
@@ -704,6 +711,11 @@ export default function Downloads({ tab }: { tab?: string | null }) {
                   <div className="page-section-title">
                     <DownloadIcon size={15} /> 可安装版本
                   </div>
+                  {mcmodDownloadPage && (
+                    <div className="muted-line" style={{ marginBottom: 10 }}>
+                      MC百科下载页需要图片验证码；有 Modrinth/CurseForge 桥接的版本可直接安装，其余版本会打开 MC百科下载页。
+                    </div>
+                  )}
                   {targetVersion && (
                     <div className="muted-line" style={{ marginBottom: 10 }}>
                       {matchedCount > 0
@@ -733,6 +745,7 @@ export default function Downloads({ tab }: { tab?: string | null }) {
                             </div>
                           </div>
                           {targetVersion && versionMatches(v, targetVersion) && <Tag color="green">匹配</Tag>}
+                          {v.externalUrl && <Tag>外部下载</Tag>}
                           {pickedVersion === v.id && <Check size={16} color="var(--accent)" />}
                         </button>
                       ))}
@@ -753,7 +766,22 @@ export default function Downloads({ tab }: { tab?: string | null }) {
                     )}
                     </>
                   ) : (
-                    <div className="muted-line">这个项目暂时没有可安装的文件。</div>
+                    <>
+                      <div className="muted-line">
+                        {mcmodDownloadPage
+                          ? '没有可直接安装的文件，可以打开 MC百科下载页下载后手动放进 mods。'
+                          : '这个项目暂时没有可安装的文件。'}
+                      </div>
+                      {mcmodDownloadPage && (
+                        <button
+                          className="btn sm"
+                          style={{ marginTop: 10 }}
+                          onClick={() => window.open(mcmodDownloadPage, '_blank', 'noopener,noreferrer')}
+                        >
+                          <ExternalLink size={14} /> 打开 MC百科下载页
+                        </button>
+                      )}
+                    </>
                   )}
                 </>
               ) : null}
@@ -789,11 +817,21 @@ export default function Downloads({ tab }: { tab?: string | null }) {
               <button
                 className="btn primary lg"
                 style={{ width: '100%' }}
-                disabled={installing || !detail || !detail.versions?.length || !targetInstance}
+                disabled={
+                  installing ||
+                  !detail ||
+                  (!pickedExternal && (!detail.versions?.length || !targetInstance))
+                }
                 onClick={() => void install()}
               >
-                {installing ? <Spinner size={16} /> : <DownloadIcon size={17} />}
-                {installing ? '正在创建任务…' : '安装到实例'}
+                {installing ? (
+                  <Spinner size={16} />
+                ) : pickedExternal ? (
+                  <ExternalLink size={17} />
+                ) : (
+                  <DownloadIcon size={17} />
+                )}
+                {installing ? '正在创建任务…' : pickedExternal ? '打开 MC百科下载页' : '安装到实例'}
               </button>
             </div>
           </div>

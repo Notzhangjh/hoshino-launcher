@@ -137,6 +137,8 @@ export interface InstallVersionRequest {
   name?: string;
   /** Install the version in its own folder (mods/resources isolated). */
   isolated?: boolean;
+  /** Also install the best matching Fabric API build after installing Fabric. */
+  installFabricApi?: boolean;
 }
 
 export interface VersionDetail {
@@ -240,6 +242,7 @@ export interface ContentFile {
   sha1?: string;
   /** Modrinth version id / CurseForge file id. */
   id?: string;
+  primary?: boolean;
 }
 
 export interface ContentDependency {
@@ -260,11 +263,34 @@ export interface ContentVersion {
   downloads: number;
   files: ContentFile[];
   dependencies: ContentDependency[];
+  /** Release channel from the source, when it exposes one. */
+  versionType?: string;
+  /**
+   * A download page that has to be opened in the browser (for example
+   * MC百科's captcha-protected download page) instead of a direct file URL.
+   */
+  externalUrl?: string;
 }
 
 export interface ContentProjectDetail extends ContentProject {
   body?: string;
   versions: ContentVersion[];
+  /** MC百科's captcha-protected download page, when the project has one. */
+  downloadUrl?: string;
+}
+
+export interface FabricApiMatchInfo {
+  found: boolean;
+  gameVersion: string;
+  versionId?: string;
+  versionNumber?: string;
+  name?: string;
+  versionType?: string;
+  datePublished?: string;
+  fileName?: string;
+  url?: string;
+  size?: number;
+  sha1?: string;
 }
 
 export interface ContentSearchResult {

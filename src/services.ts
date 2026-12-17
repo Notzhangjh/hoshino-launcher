@@ -4,6 +4,7 @@ import type {
   ContentProjectDetail,
   ContentSearchQuery,
   ContentSearchResult,
+  FabricApiMatchInfo,
   InstallContentRequest,
   InstanceContent,
   InstallVersionRequest,
@@ -42,6 +43,10 @@ export const launcherApi = {
     if (options?.loader) params.set('loader', options.loader);
     return api.get<ContentProjectDetail>(`/content/project?${params.toString()}`);
   },
+  fabricApiVersion: (gameVersion: string, loader = 'fabric') =>
+    api.get<FabricApiMatchInfo>(
+      `/content/fabric-api?gameVersion=${encodeURIComponent(gameVersion)}&loader=${encodeURIComponent(loader)}`,
+    ),
   installContent: (req: InstallContentRequest) => api.post<{ taskId: string }>('/content/install', req),
 
   instanceContent: (instanceId: string) => api.get<InstanceContent>(`/instances/${encodeURIComponent(instanceId)}/content`),
