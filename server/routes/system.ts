@@ -27,6 +27,8 @@ systemRouter.put('/settings', (req, res) => {
     'playerName',
     'themeColor',
     'themeMode',
+    'homeBackground',
+    'homeBackgroundOpacity',
     'versionIsolation',
     'autoRepairFiles',
     'language',
@@ -43,6 +45,20 @@ systemRouter.put('/settings', (req, res) => {
   }
   if (clean.playerName !== undefined) {
     clean.playerName = String(clean.playerName).trim().slice(0, 16) || 'Steve';
+  }
+  if (clean.homeBackground !== undefined) {
+    const name = path.basename(String(clean.homeBackground || '').trim());
+    if (name && !/^[A-Za-z0-9._-]+$/.test(name)) {
+      return res.status(400).json({ error: '背景图片文件名无效' });
+    }
+    if (name && !fs.existsSync(path.join(DATA_DIR, 'home', name))) {
+      return res.status(400).json({ error: '背景图片不存在，请重新选择图片' });
+    }
+    clean.homeBackground = name;
+  }
+  if (clean.homeBackgroundOpacity !== undefined) {
+    const opacity = Number(clean.homeBackgroundOpacity);
+    clean.homeBackgroundOpacity = Number.isFinite(opacity) ? Math.max(0.05, Math.min(0.95, opacity)) : 0.45;
   }
   if (clean.autoRepairFiles !== undefined) clean.autoRepairFiles = Boolean(clean.autoRepairFiles);
   if (clean.downloadSource && !['auto', 'official', 'bmclapi'].includes(clean.downloadSource)) {

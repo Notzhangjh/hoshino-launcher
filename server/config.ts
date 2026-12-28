@@ -34,6 +34,8 @@ export function defaultSettings(): Settings {
     playerName: 'Steve',
     themeColor: '#C2547C',
     themeMode: 'light',
+    homeBackground: '',
+    homeBackgroundOpacity: 0.45,
     versionIsolation: true,
     autoRepairFiles: true,
     language: 'zh-CN',
@@ -57,12 +59,25 @@ export function getSettings(): Settings {
 }
 
 export function saveSettings(patch: Partial<Settings>): Settings {
-  const next = { ...getSettings(), ...patch };
+  const previous = getSettings();
+  const next = { ...previous, ...patch };
   if (typeof next.memoryMB !== 'number' || !Number.isFinite(next.memoryMB)) next.memoryMB = 4096;
   next.memoryMB = Math.max(512, Math.min(65536, Math.round(next.memoryMB)));
+  const opacity = Number(next.homeBackgroundOpacity);
+  next.homeBackgroundOpacity = Number.isFinite(opacity) ? Math.max(0.05, Math.min(0.95, opacity)) : 0.45;
   cached = next;
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.writeFileSync(SETTINGS_FILE, JSON.stringify(next, null, 2), 'utf8');
+  if (previous.homeBackground && previous.homeBackground !== next.homeBackground) {
+    const oldName = path.basename(previous.homeBackground);
+    if (/^[A-Za-z0-9._-]+$/.test(oldName)) {
+      try {
+        fs.rmSync(path.join(DATA_DIR, 'home', oldName), { force: true });
+      } catch {
+        /* stale background files are harmless */
+      }
+    }
+  }
   return next;
 }
 

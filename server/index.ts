@@ -8,6 +8,7 @@ import { versionsRouter } from './routes/versions.js';
 import { contentRouter } from './routes/content.js';
 import { instancesRouter } from './routes/instances.js';
 import { authRouter } from './routes/auth.js';
+import { homeRouter } from './routes/home.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..');
@@ -54,6 +55,7 @@ export async function startServer(preferredPort = Number(process.env.HOSHINO_POR
   app.use('/api', contentRouter);
   app.use('/api', instancesRouter);
   app.use('/api', authRouter);
+  app.use('/api', homeRouter);
 
   app.get('/api/health', (_req, res) => res.json({ ok: true, at: Date.now() }));
 

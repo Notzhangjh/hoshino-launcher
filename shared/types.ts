@@ -19,6 +19,10 @@ export interface Settings {
   playerName: string;
   themeColor: string;
   themeMode: 'light' | 'dark';
+  /** Custom background image file name; only rendered on the Home (launch) page. */
+  homeBackground: string;
+  /** Opacity of the Home background image, between 0.05 and 0.95. */
+  homeBackgroundOpacity: number;
   versionIsolation: boolean;
   /** Check and complete missing game files before every launch (PCL2-style). */
   autoRepairFiles: boolean;

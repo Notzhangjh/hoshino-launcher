@@ -12,8 +12,8 @@
 
 到 [Releases](https://github.com/Notzhangjh/hoshino-launcher/releases) 下载最新版：
 
-- `Hoshino.Launcher-0.3.2-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
-- `HoshinoLauncher-0.3.2-portable.exe`：单文件便携版，会释放到 `%TEMP%`
+- `Hoshino.Launcher-0.3.3-win.zip`：免解压版，解压后双击 `Hoshino Launcher.exe`（推荐）
+- `HoshinoLauncher-0.3.3-portable.exe`：单文件便携版，会释放到 `%TEMP%`
 
 ![首页](screens/home.png)
 
@@ -45,6 +45,10 @@
 | --- | --- |
 | ![CurseForge 连接](screens/cf-connect-modal.png) | ![CurseForge 版本匹配](screens/cf-project-detail.png) |
 
+| 首页背景 | 首页背景设置 |
+| --- | --- |
+| ![首页背景](screens/home-bg.png) | ![首页背景设置](screens/home-bg-modal.png) |
+
 ## 当前进度
 
 基础框架和第一条完整链路已经跑通：
@@ -59,6 +63,7 @@
 - **MC百科下载**：搜索 MC百科项目后，能桥接回 CurseForge / Modrinth 的项目仍可直接安装；只有 MC百科下载页的项目会显示下载链接和「打开 MC百科下载页」入口，不再假装可以直连安装。
 - **Fabric API 自动匹配**：在游戏版本页选择 Fabric 安装版本时，会按目标 MC 版本自动匹配最新的 Fabric API，默认勾选并在安装完成后放进该实例的 `mods` 目录；不想装可以在安装表单里关掉。
 - **实例**：按版本隔离的 mods / resourcepacks / shaderpacks，可启用、禁用、删除、打开目录。
+- **首页背景**：首页的「设置背景」可以选择 JPG / PNG / WebP / GIF（最大 10 MB），实时预览并调整 5%–95% 不透明度，保存后可随时更换或移除；图片保存在本机 `data/home/`，只作用于启动游戏这一页，其他页面不会读取或显示。
 - **界面**：首页、游戏版本、下载中心（4 个内容 tab + 版本安装）、实例详情、设置；明暗主题 + 强调色，窗口无边框。
 - **启动过场**：每个版本启动时进入全屏「轨道方块」界面，实时显示版本 / 账户 / Java / 依赖 / 进程 / 窗口六个阶段、百分比、当前日志和耗时；Java 自动下载的真实进度也在其中，失败可直接重试，按 Esc 收起后启动继续在后台进行。
 - **任务**：安装/删除都是后台任务，SSE 推送进度，右下角任务托盘可看日志、可取消。
@@ -94,10 +99,10 @@ npm start          # Electron 加载构建产物
 
 ```bash
 npm run package
-# 单文件自解压版：release/HoshinoLauncher-0.3.2-portable.exe（约 112 MB，未签名）
+# 单文件自解压版：release/HoshinoLauncher-0.3.3-portable.exe（约 112 MB，未签名）
 
 npx electron-builder --win zip --x64
-# 解压版：release/Hoshino Launcher-0.3.2-win.zip（约 162 MB）
+# 解压版：release/Hoshino Launcher-0.3.3-win.zip（约 162 MB）
 ```
 
 **推荐用 ZIP 版**：解压到任意目录，双击 `Hoshino Launcher.exe` 即可，不写临时目录、不会被 NSIS 的 `%TEMP%` 权限问题卡住。单文件便携版会先把约 400 MB 释放到 `%TEMP%`，如果 Temp 里有别的安装器留下的、当前用户无写权限的 `ns*.tmp` 目录，会报 `Error writing temporary file`；删掉那个目录（需要管理员）或直接用 ZIP 版。
@@ -143,6 +148,8 @@ data/
 | --- | --- | --- |
 | GET | `/api/settings` | 读取设置 |
 | PUT | `/api/settings` | 更新设置（部分字段） |
+| GET | `/api/home/background` | 读取首页背景图片 |
+| POST | `/api/home/background` | 上传首页背景图片（字节流，≤10 MB） |
 | GET | `/api/system/info` | 系统信息 |
 | GET | `/api/java` | 已探测的 Java |
 | GET | `/api/versions/remote` | Mojang 版本清单 |

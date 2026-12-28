@@ -1,9 +1,12 @@
-import { Boxes, ChevronRight, Layers, Package, Play, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { Boxes, ChevronRight, Image as ImageIcon, Layers, Package, Play, Sparkles, Trash2 } from 'lucide-react';
 import { useApp } from '../state/AppContext';
 import { useLaunchScreen } from '../state/LaunchScreen';
+import { useTaskCenter } from '../state/TaskCenter';
 import { useSelectedVersion } from '../state/useSelectedVersion';
 import { navigate } from '../router';
-import { EmptyState } from '../components/ui';
+import { api } from '../api';
+import { EmptyState, Modal } from '../components/ui';
 import { loaderClass, loaderLabel, loaderShort } from '../format';
 import type { LocalVersion } from '@shared/types';
 
@@ -24,9 +27,23 @@ function greeting() {
 }
 
 export default function Home() {
-  const { settings, versions, loadingVersions, system } = useApp();
+  const { settings, versions, loadingVersions, system, saveSettings } = useApp();
   const { start } = useLaunchScreen();
   const { selected, select } = useSelectedVersion(versions);
+  const { toast } = useTaskCenter();
+
+  const [bgOpen, setBgOpen] = useState(false);
+  const [bgFile, setBgFile] = useState<File | null>(null);
+  const [bgObjectUrl, setBgObjectUrl] = useState('');
+  const [bgOpacity, setBgOpacity] = useState(0.45);
+  const [bgBusy, setBgBusy] = useState(false);
+  const [bgError, setBgError] = useState('');
+  const bgInputRef = useRef<HTMLInputElement>(null);
+
+  const bgName = settings?.homeBackground || '';
+  const bgSavedOpacity = settings?.homeBackgroundOpacity ?? 0.45;
+  const bgUrl = bgName ? `/api/home/background?v=${encodeURIComponent(bgName)}` : '';
+  const bgPreviewUrl = bgObjectUrl || bgUrl;
 
   const current = versions.find((v) => v.id === selected);
   const player = settings?.playerName || 'Steve';
@@ -37,12 +54,99 @@ export default function Home() {
     await start(target);
   }
 
+  useEffect(() => {
+    if (!bgFile) {
+      setBgObjectUrl('');
+      return;
+    }
+    const url = URL.createObjectURL(bgFile);
+    setBgObjectUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [bgFile]);
+
+  function openBackgroundDialog() {
+    setBgFile(null);
+    setBgError('');
+    setBgOpacity(bgSavedOpacity);
+    setBgOpen(true);
+  }
+
+  function pickBackground(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)) {
+      setBgError('只支持 JPG、PNG、WebP 或 GIF 图片');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setBgError('图片不能超过 10 MB，请换一张小一点的图片');
+      return;
+    }
+    setBgError('');
+    setBgFile(file);
+  }
+
+  async function saveBackground() {
+    if (!settings) return;
+    if (!bgFile && !bgName) {
+      setBgError('请先选择一张图片');
+      return;
+    }
+    setBgBusy(true);
+    setBgError('');
+    try {
+      let nextName = bgName;
+      if (bgFile) {
+        const uploaded = await api.upload<{ fileName: string }>('/home/background', bgFile);
+        nextName = uploaded.fileName;
+      }
+      await saveSettings({ homeBackground: nextName, homeBackgroundOpacity: bgOpacity });
+      setBgOpen(false);
+      setBgFile(null);
+      toast('首页背景已保存', 'success');
+    } catch (err) {
+      setBgError(err instanceof Error ? err.message : '背景保存失败，请再试一次');
+    } finally {
+      setBgBusy(false);
+    }
+  }
+
+  async function removeBackground() {
+    setBgBusy(true);
+    setBgError('');
+    try {
+      await saveSettings({ homeBackground: '' });
+      setBgOpen(false);
+      setBgFile(null);
+      toast('首页背景已移除', 'info');
+    } catch (err) {
+      setBgError(err instanceof Error ? err.message : '背景移除失败，请再试一次');
+    } finally {
+      setBgBusy(false);
+    }
+  }
+
   const recent = versions.slice(0, 4);
 
   return (
-    <div className="page">
+    <div className={`page home-page${bgName ? ' has-home-bg' : ''}`}>
+      {bgName && (
+        <div className="home-backdrop" aria-hidden="true">
+          <img src={bgUrl} alt="" draggable={false} style={{ opacity: bgSavedOpacity }} />
+        </div>
+      )}
       <div className="page-body">
         <section className="hero">
+          <button
+            className="hero-bg-btn"
+            onClick={openBackgroundDialog}
+            disabled={!settings}
+            title="设置这个启动页面的背景图片"
+          >
+            <ImageIcon size={14} />
+            {bgName ? '更换背景' : '设置背景'}
+          </button>
           <div className="hero-spacer" />
           <div className="hero-copy">
             <div className="hero-label">HOSHINO LAUNCHER · {greeting()}</div>
@@ -190,6 +294,88 @@ export default function Home() {
           </div>
         </div>
       </div>
+
+      <Modal
+        open={bgOpen}
+        title="首页背景"
+        sub="只作用于可以启动游戏的这一页，其他页面不会显示或修改这张图片。"
+        width={560}
+        onClose={() => {
+          if (!bgBusy) setBgOpen(false);
+        }}
+        footer={
+          <>
+            {bgName && (
+              <button className="btn ghost danger" onClick={() => void removeBackground()} disabled={bgBusy}>
+                <Trash2 size={14} />
+                移除背景
+              </button>
+            )}
+            <span className="grow" />
+            <button className="btn ghost" onClick={() => setBgOpen(false)} disabled={bgBusy}>
+              取消
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => void saveBackground()}
+              disabled={bgBusy || (!bgFile && !bgName)}
+            >
+              {bgBusy ? '保存中…' : '保存背景'}
+            </button>
+          </>
+        }
+      >
+        <div className="home-bg-editor">
+          <div className="home-bg-preview">
+            {bgPreviewUrl ? (
+              <img src={bgPreviewUrl} alt="首页背景预览" style={{ opacity: bgOpacity }} />
+            ) : (
+              <div className="home-bg-preview-empty">
+                <ImageIcon size={26} />
+                <span>还没有选择图片</span>
+              </div>
+            )}
+          </div>
+          <input
+            ref={bgInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            style={{ display: 'none' }}
+            onChange={pickBackground}
+          />
+          <div className="home-bg-controls">
+            <button
+              className="btn"
+              onClick={() => bgInputRef.current?.click()}
+              disabled={bgBusy}
+            >
+              <ImageIcon size={15} />
+              {bgFile ? '重新选择图片' : bgName ? '更换图片' : '选择图片'}
+            </button>
+            <span className="home-bg-filename">
+              {bgFile ? bgFile.name : bgName ? '当前使用中的背景' : 'JPG / PNG / WebP / GIF，最大 10 MB'}
+            </span>
+          </div>
+          <div className="home-bg-range-row">
+            <span>不透明度</span>
+            <input
+              className="home-bg-range"
+              type="range"
+              min={5}
+              max={95}
+              step={1}
+              value={Math.round(bgOpacity * 100)}
+              onChange={(e) => setBgOpacity(Number(e.target.value) / 100)}
+              disabled={bgBusy}
+            />
+            <span className="home-bg-percent">{Math.round(bgOpacity * 100)}%</span>
+          </div>
+          <div className="home-bg-hint">
+            数值越低，背景图片越淡；文字、按钮和卡片会自动垫上一层半透明底色，保持清晰。
+          </div>
+          {bgError && <div className="home-bg-error">{bgError}</div>}
+        </div>
+      </Modal>
     </div>
   );
 }

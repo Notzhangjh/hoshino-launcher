@@ -1052,6 +1052,155 @@ a {
 /* ------------------------------------------------------------------
    Home
 ------------------------------------------------------------------- */
+.home-page {
+  position: relative;
+  overflow: hidden;
+}
+.home-page > .page-body {
+  position: relative;
+  z-index: 1;
+}
+.home-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.home-backdrop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+  transform: scale(1.02);
+}
+.home-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg) 8%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 30%, transparent) 100%
+  );
+}
+.home-page.has-home-bg .card {
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  backdrop-filter: blur(16px) saturate(1.06);
+}
+.home-page.has-home-bg .hero {
+  background:
+    radial-gradient(620px 380px at 90% 4%, rgba(232, 182, 77, 0.16), transparent 60%),
+    linear-gradient(
+      128deg,
+      color-mix(in srgb, #c85a85 82%, transparent) 0%,
+      color-mix(in srgb, #a4548c 80%, transparent) 46%,
+      color-mix(in srgb, #4f6fb4 78%, transparent) 100%
+    );
+  backdrop-filter: blur(6px);
+}
+
+.hero-bg-btn {
+  position: absolute;
+  bottom: 16px;
+  right: 18px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(20, 12, 24, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(10px);
+  font-size: 12px;
+  font-weight: 600;
+  transition: background 0.16s var(--ease), border-color 0.16s var(--ease);
+  -webkit-app-region: no-drag;
+}
+.hero-bg-btn:hover {
+  background: rgba(20, 12, 24, 0.42);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+.hero-bg-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.home-bg-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.home-bg-preview {
+  position: relative;
+  height: 200px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--card-soft);
+  display: grid;
+  place-items: center;
+}
+.home-bg-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.home-bg-preview-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.home-bg-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.home-bg-filename {
+  font-size: 11.5px;
+  color: var(--muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.home-bg-range-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+.home-bg-range {
+  flex: 1;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.home-bg-percent {
+  width: 38px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.home-bg-hint {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.home-bg-error {
+  font-size: 12px;
+  color: var(--danger);
+  line-height: 1.5;
+}
+
 .home-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
