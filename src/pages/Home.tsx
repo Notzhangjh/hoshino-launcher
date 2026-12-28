@@ -151,11 +151,11 @@ export default function Home() {
           <div className="hero-copy">
             <div className="hero-label">HOSHINO LAUNCHER · {greeting()}</div>
             <div className="hero-version">{player}，{greeting()}</div>
-            <div className="hero-sub">
-              {current
-                ? `当前版本 ${current.id} · ${current.gameVersion} · ${loaderLabel(current.loader)}`
-                : '月光已经落进方块里了，先装一个版本吧'}
-            </div>
+            {current && (
+              <div className="hero-sub">
+                当前版本 {current.id} · {current.gameVersion} · {loaderLabel(current.loader)}
+              </div>
+            )}
           </div>
           <div className="hero-actions">
             {versions.length > 0 ? (
@@ -201,7 +201,6 @@ export default function Home() {
               <EmptyState
                 icon={<Boxes size={30} />}
                 title="没有找到已安装的版本"
-                desc="去下载中心挑一个正式版，或者用 Fabric 装个整合包"
               >
                 <button className="btn primary" onClick={() => navigate('/versions')}>
                   下载游戏版本

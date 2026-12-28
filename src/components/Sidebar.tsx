@@ -40,7 +40,6 @@ export default function Sidebar() {
         <BrandMark size={38} />
         <div>
           <div className="sidebar-name">Hoshino</div>
-          <div className="sidebar-sub">星野色 · 月光启动器</div>
         </div>
       </div>
 
@@ -129,7 +128,7 @@ export default function Sidebar() {
       </div>
 
       <div className="sidebar-foot">
-        <span>v{system?.appVersion || '0.3.3'}</span>
+        <span>v{system?.appVersion || '0.3.4'}</span>
         <span>·</span>
         <span>非官方启动器</span>
       </div>

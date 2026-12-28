@@ -5,7 +5,7 @@ import { useApp } from '../state/AppContext';
 export default function TitleBar() {
   const launcher = window.launcher;
   const { system } = useApp();
-  const version = system?.appVersion || '0.3.3';
+  const version = system?.appVersion || '0.3.4';
   return (
     <div className="titlebar">
       <div className="titlebar-brand">

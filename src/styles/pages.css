@@ -23,12 +23,6 @@
   font-size: 15px;
   letter-spacing: 0.2px;
 }
-.sidebar-sub {
-  font-size: 10.5px;
-  color: var(--muted);
-  margin-top: 1px;
-  letter-spacing: 0.4px;
-}
 
 /* ---------- hero ---------- */
 .hero-copy {

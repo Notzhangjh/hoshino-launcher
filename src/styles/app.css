@@ -1081,24 +1081,36 @@ a {
   inset: 0;
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--bg) 8%, transparent) 0%,
-    color-mix(in srgb, var(--bg) 30%, transparent) 100%
+    transparent 0%,
+    color-mix(in srgb, var(--bg) 10%, transparent) 100%
   );
 }
 .home-page.has-home-bg .card {
-  background: color-mix(in srgb, var(--card) 82%, transparent);
-  backdrop-filter: blur(16px) saturate(1.06);
+  background: color-mix(in srgb, var(--card) 44%, transparent);
+  border-color: color-mix(in srgb, var(--border) 55%, transparent);
+  backdrop-filter: blur(12px) saturate(1.08);
 }
 .home-page.has-home-bg .hero {
   background:
-    radial-gradient(620px 380px at 90% 4%, rgba(232, 182, 77, 0.16), transparent 60%),
+    radial-gradient(620px 380px at 90% 4%, rgba(232, 182, 77, 0.14), transparent 60%),
     linear-gradient(
       128deg,
-      color-mix(in srgb, #c85a85 82%, transparent) 0%,
-      color-mix(in srgb, #a4548c 80%, transparent) 46%,
-      color-mix(in srgb, #4f6fb4 78%, transparent) 100%
+      color-mix(in srgb, #c85a85 64%, transparent) 0%,
+      color-mix(in srgb, #a4548c 62%, transparent) 46%,
+      color-mix(in srgb, #4f6fb4 60%, transparent) 100%
     );
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(8px) saturate(1.05);
+}
+.home-page.has-home-bg .quick-link,
+.home-page.has-home-bg .stat,
+.home-page.has-home-bg .version-row {
+  background: color-mix(in srgb, var(--card) 18%, transparent);
+  border-color: color-mix(in srgb, var(--border) 45%, transparent);
+}
+.home-page.has-home-bg .version-row.selected {
+  background:
+    linear-gradient(90deg, var(--accent-softer), transparent 55%),
+    color-mix(in srgb, var(--card) 18%, transparent);
 }
 
 .hero-bg-btn {
